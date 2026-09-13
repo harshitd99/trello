@@ -1,89 +1,307 @@
 # Trello
 
-A production-oriented **Trello-inspired project management application** built using a **Feature-Based Modular Monolith** architecture.
+> A production-oriented, real-time collaborative task management platform built with a **feature-based modular monolith architecture**.
 
-The project is designed around clear feature boundaries, resource-level authorization, REST APIs, realtime collaboration, MongoDB persistence, automated testing, containerization, and CI/CD.
+Trello is a full-stack collaborative project and task management platform designed around organizations, boards, lists, cards, and team collaboration.
+
+The project focuses not only on implementing application features, but also on applying production-oriented software engineering practices including:
+
+* Feature-based modular architecture
+* Type-safe full-stack development
+* Authentication and authorization
+* RBAC and resource-level policies
+* REST APIs
+* Real-time collaboration
+* Automated testing
+* Docker-based infrastructure
+* Nginx reverse proxy
+* CI/CD
+* Production readiness
+* Future scalability
 
 ---
 
-## Table of Contents
+# Table of Contents
 
 * [Overview](#overview)
-* [Goals](#goals)
+* [Project Goals](#project-goals)
+* [Key Features](#key-features)
 * [Architecture](#architecture)
-* [Technology Stack](#technology-stack)
-* [Project Structure](#project-structure)
 * [Architecture Principles](#architecture-principles)
+* [Technology Stack](#technology-stack)
+* [Repository Structure](#repository-structure)
+* [Workspace Architecture](#workspace-architecture)
 * [Frontend Architecture](#frontend-architecture)
 * [Backend Architecture](#backend-architecture)
-* [Authentication](#authentication)
-* [Authorization](#authorization)
-* [RBAC Model](#rbac-model)
-* [REST API Architecture](#rest-api-architecture)
-* [Realtime Architecture](#realtime-architecture)
-* [Database](#database)
-* [Validation](#validation)
-* [Error Handling](#error-handling)
+* [Authorization Architecture](#authorization-architecture)
+* [Authentication Flow](#authentication-flow)
+* [Request Flow](#request-flow)
+* [Real-Time Architecture](#real-time-architecture)
+* [Data Model](#data-model)
+* [API Structure](#api-structure)
+* [Environment Configuration](#environment-configuration)
+* [Prerequisites](#prerequisites)
+* [Installation](#installation)
+* [Development](#development)
 * [Testing](#testing)
+* [Code Quality](#code-quality)
 * [Docker](#docker)
-* [Nginx](#nginx)
-* [Environment Variables](#environment-variables)
-* [Local Development](#local-development)
-* [Git Workflow](#git-workflow)
 * [CI/CD](#cicd)
+* [Git Workflow](#git-workflow)
+* [Implementation Tracker](#implementation-tracker)
+* [Definition of Done](#definition-of-done)
 * [Security](#security)
-* [Development Roadmap](#development-roadmap)
-* [Future Scaling](#future-scaling)
+* [Scalability](#scalability)
+* [Documentation](#documentation)
 * [Contributing](#contributing)
-* [License](#license)
+* [License]
 
 ---
 
 # Overview
 
-Trello is a collaborative task and project management application inspired by the core concepts of Trello.
+Trello provides a visual workspace for managing projects and tasks.
 
-The application is organized around:
+The core workflow is:
 
-* Organizations
-* Members
-* Boards
-* Lists
-* Cards
-* Comments
-* Labels
-* Notifications
-* Activity
-* Presence
-* Realtime collaboration
+```text
+Organization
+     │
+     └── Board
+          │
+          ├── List
+          │    ├── Card
+          │    ├── Card
+          │    └── Card
+          │
+          ├── List
+          │    ├── Card
+          │    └── Card
+          │
+          └── List
+               └── Card
+```
 
-The backend follows a **modular monolith** architecture rather than a microservices architecture.
+Users can organize work, collaborate with team members, assign tasks, communicate through comments, categorize work using labels, receive notifications, and observe activity in real time.
 
-The goal is to keep the system modular and scalable while retaining the operational simplicity of a single backend application.
+The application is designed to support multiple users while maintaining strict access-control boundaries between organizations, boards, and resources.
 
 ---
 
-# Goals
+# Project Goals
 
 The main goals of this project are:
 
-1. Build a realistic full-stack project.
-2. Practice feature-based software architecture.
-3. Implement authentication and authorization correctly.
-4. Implement resource-level access control.
-5. Build REST APIs using Express and TypeScript.
-6. Use MongoDB for persistence.
-7. Implement realtime collaboration using Socket.IO.
-8. Create automated unit, integration, authorization, and realtime tests.
-9. Containerize the application using Docker.
-10. Add CI/CD using GitHub Actions.
-11. Keep the architecture ready for future scaling.
+* Build a practical collaborative task-management platform.
+* Apply a feature-based modular monolith architecture.
+* Maintain clear boundaries between application features.
+* Implement secure authentication.
+* Implement role-based authorization.
+* Implement resource-level authorization policies.
+* Provide real-time collaboration.
+* Build a maintainable TypeScript codebase.
+* Share common types and validation across applications.
+* Provide automated testing.
+* Containerize the system using Docker.
+* Use Nginx as a reverse proxy.
+* Establish CI/CD through GitHub Actions.
+* Maintain a clear path toward future scaling.
+
+---
+
+# Key Features
+
+## Authentication
+
+* User registration
+* User login
+* JWT authentication
+* Password hashing
+* Protected routes
+* Authentication middleware
+* Logout
+* Token management
+
+---
+
+## Organizations
+
+Organizations provide the primary workspace boundary.
+
+Users can:
+
+* Create organizations
+* View organizations
+* Update organizations
+* Delete organizations
+* View organization members
+* Manage organization membership
+* Create and manage organization boards
+
+---
+
+## Members
+
+The membership system manages relationships between users and organizations.
+
+Capabilities include:
+
+* Add members
+* Remove members
+* View members
+* Assign roles
+* Update member roles
+* Enforce membership permissions
+
+---
+
+## Boards
+
+Boards represent projects or collaborative workspaces.
+
+Users can:
+
+* Create boards
+* View boards
+* Update boards
+* Delete boards
+* Manage board members
+* Collaborate in real time
+
+---
+
+## Lists
+
+Lists represent workflow stages.
+
+Example:
+
+```text
+Backlog
+   ↓
+To Do
+   ↓
+In Progress
+   ↓
+Review
+   ↓
+Done
+```
+
+Users can:
+
+* Create lists
+* Rename lists
+* Delete lists
+* Reorder lists
+* Manage cards within lists
+
+---
+
+## Cards
+
+Cards represent individual tasks.
+
+Cards can contain:
+
+* Title
+* Description
+* Assignee
+* Labels
+* Comments
+* Activity
+* Position/order
+* Status
+
+Users can:
+
+* Create cards
+* Update cards
+* Delete cards
+* Move cards
+* Assign cards
+* View activity
+
+---
+
+## Comments
+
+Users can communicate on cards.
+
+Capabilities include:
+
+* Create comments
+* View comments
+* Update comments
+* Delete comments
+
+---
+
+## Labels
+
+Labels allow tasks to be categorized.
+
+Example:
+
+```text
+Bug
+Feature
+Urgent
+Frontend
+Backend
+Documentation
+```
+
+---
+
+## Notifications
+
+Notifications inform users about relevant activity.
+
+Examples:
+
+* Card assignment
+* Comments
+* Board activity
+* Organization activity
+* Other relevant events
+
+---
+
+## Activity
+
+The activity system records important actions.
+
+Examples:
+
+```text
+User created a card
+User moved a card
+User updated a board
+User added a comment
+User assigned a card
+User added a member
+```
+
+---
+
+## Real-Time Collaboration
+
+Socket.IO provides real-time communication for:
+
+* Board updates
+* List updates
+* Card updates
+* Comments
+* Notifications
+* User presence
+* Activity
 
 ---
 
 # Architecture
 
-The project uses a **Feature-Based Modular Monolith**.
+The project follows a **feature-based modular monolith architecture**.
 
 ```text
                          TRELLO
@@ -92,237 +310,48 @@ The project uses a **Feature-Based Modular Monolith**.
           │                                   │
       FRONTEND                              BACKEND
           │                                   │
- React + TypeScript                    Express + TypeScript
+ React + TypeScript                   Express + TypeScript
           │                                   │
- Feature Modules                     Feature Modules
+   Feature Modules                     Feature Modules
           │                                   │
-          │                           ┌───────┴────────┐
-          │                           │                │
-          │                    Authentication    Authorization
-          │                           │                │
-          │                          JWT               RBAC
-          │                                            │
-          │                                      Permissions
-          │                                            │
-          │                                         Policies
+          │                       ┌───────────┴───────────┐
+          │                       │                       │
+          │                 Authentication          Authorization
+          │                       │                       │
+          │                      JWT                  RBAC
+          │                                               │
+          │                                      Permissions + Policies
           │
+          ├──────────── REST API ─────────────────────────┐
+          │                                               │
+          │                                           Controllers
+          │                                               │
+          │                                            Services
+          │                                               │
+          │                                             Models
+          │                                               │
+          │                                            MongoDB
           │
-       REST API  ◄──────────────────────────────► REST API
-          │
-          │
- Socket.IO Client ◄──────────────────────────► Socket.IO Server
-                                                   │
-                                                   ├── Rooms
-                                                   ├── Events
-                                                   └── Emitters
-                                                        │
-                                                        ▼
-                                                     MongoDB
+          └──────────── Socket.IO ────────────────────────┐
+                                                          │
+                                                       Rooms
+                                                          │
+                                                       Events
+                                                          │
+                                                     Emitters
+                                                          │
+                                                   Connected Clients
 ```
 
-The architecture separates **authentication** from **authorization**:
-
-```text
-Authentication
-      │
-      ▼
-Who is the user?
-      │
-      ▼
-JWT
-```
-
-```text
-Authorization
-      │
-      ▼
-What can the user do?
-      │
-      ├── Roles
-      ├── Permissions
-      └── Resource Policies
-```
-
----
-
-# Technology Stack
-
-## Frontend
-
-| Technology       | Purpose                              |
-| ---------------- | ------------------------------------ |
-| React            | UI development                       |
-| TypeScript       | Static typing                        |
-| Vite             | Development server and build tooling |
-| React Router     | Client-side routing                  |
-| TanStack Query   | Server-state management              |
-| Axios            | HTTP client                          |
-| Socket.IO Client | Realtime communication               |
-| Zod              | Client-side validation               |
-| Tailwind CSS     | Styling                              |
-
-## Backend
-
-| Technology         | Purpose                    |
-| ------------------ | -------------------------- |
-| Node.js            | Runtime                    |
-| Express            | HTTP server                |
-| TypeScript         | Static typing              |
-| Mongoose           | MongoDB ODM                |
-| MongoDB            | Database                   |
-| JSON Web Token     | Authentication             |
-| bcrypt             | Password hashing           |
-| Zod                | Request validation         |
-| Socket.IO          | Realtime communication     |
-| Helmet             | HTTP security headers      |
-| CORS               | Cross-origin configuration |
-| express-rate-limit | Rate limiting              |
-| Pino               | Logging                    |
-| dotenv             | Environment configuration  |
-
-## Testing
-
-| Technology            | Purpose                      |
-| --------------------- | ---------------------------- |
-| Vitest                | Unit and integration testing |
-| Supertest             | HTTP API testing             |
-| React Testing Library | Frontend testing             |
-| Socket.IO Client      | Realtime testing             |
-
-## Infrastructure
-
-| Technology     | Purpose             |
-| -------------- | ------------------- |
-| Docker         | Containerization    |
-| Docker Compose | Local orchestration |
-| Nginx          | Reverse proxy       |
-| Git            | Version control     |
-| GitHub         | Repository hosting  |
-| GitHub Actions | CI/CD               |
-
----
-
-# Project Structure
-
-```text
-trello/
-│
-├── frontend/
-│   │
-│   ├── public/
-│   │
-│   ├── src/
-│   │   │
-│   │   ├── app/
-│   │   │   ├── providers/
-│   │   │   └── router/
-│   │   │
-│   │   ├── features/
-│   │   │   ├── auth/
-│   │   │   ├── organizations/
-│   │   │   ├── members/
-│   │   │   ├── boards/
-│   │   │   ├── lists/
-│   │   │   ├── cards/
-│   │   │   ├── comments/
-│   │   │   ├── labels/
-│   │   │   ├── notifications/
-│   │   │   ├── activity/
-│   │   │   └── presence/
-│   │   │
-│   │   ├── authorization/
-│   │   ├── components/
-│   │   ├── layouts/
-│   │   ├── hooks/
-│   │   ├── services/
-│   │   ├── utils/
-│   │   └── styles/
-│   │
-│   ├── tests/
-│   │   ├── unit/
-│   │   └── integration/
-│   │
-│   └── package.json
-│
-├── backend/
-│   │
-│   ├── src/
-│   │   │
-│   │   ├── config/
-│   │   │
-│   │   ├── modules/
-│   │   │   ├── auth/
-│   │   │   ├── users/
-│   │   │   ├── organizations/
-│   │   │   ├── members/
-│   │   │   ├── boards/
-│   │   │   ├── lists/
-│   │   │   ├── cards/
-│   │   │   ├── comments/
-│   │   │   ├── labels/
-│   │   │   ├── notifications/
-│   │   │   └── activity/
-│   │   │
-│   │   ├── authorization/
-│   │   │   ├── permissions.ts
-│   │   │   ├── roles.ts
-│   │   │   ├── permission.service.ts
-│   │   │   ├── authorization.middleware.ts
-│   │   │   └── policies/
-│   │   │
-│   │   ├── realtime/
-│   │   │   ├── socket.server.ts
-│   │   │   ├── socket.auth.ts
-│   │   │   ├── rooms/
-│   │   │   ├── events/
-│   │   │   └── emitters/
-│   │   │
-│   │   ├── middleware/
-│   │   ├── database/
-│   │   ├── utils/
-│   │   └── types/
-│   │
-│   ├── tests/
-│   │   ├── unit/
-│   │   ├── integration/
-│   │   ├── authorization/
-│   │   └── realtime/
-│   │
-│   └── package.json
-│
-├── docker/
-│   ├── frontend.Dockerfile
-│   ├── backend.Dockerfile
-│   └── nginx.Dockerfile
-│
-├── nginx/
-│   └── nginx.conf
-│
-├── .github/
-│   └── workflows/
-│       ├── test.yml
-│       ├── lint.yml
-│       └── deploy.yml
-│
-├── docker-compose.yml
-├── .env.example
-├── .gitignore
-├── package.json
-├── pnpm-workspace.yaml
-├── pnpm-lock.yaml
-├── README.md
-└── LICENSE
-```
+The architecture is intentionally modular without prematurely splitting the application into microservices.
 
 ---
 
 # Architecture Principles
 
-The project follows several architectural principles.
-
 ## 1. Feature-Based Organization
 
-Code is organized by business capability instead of technical layer.
+Business capabilities own their implementation.
 
 Instead of:
 
@@ -330,29 +359,32 @@ Instead of:
 controllers/
 services/
 models/
-routes/
 ```
 
-containing everything together, the project uses:
+containing every feature globally, modules contain their own related components.
+
+Example:
 
 ```text
-modules/
-├── boards/
-├── cards/
-├── lists/
-└── comments/
+boards/
+├── board.controller.ts
+├── board.service.ts
+├── board.routes.ts
+├── board.validation.ts
+├── board.types.ts
+└── board.model.ts
 ```
-
-Each feature owns its related components.
 
 ---
 
 ## 2. Separation of Responsibilities
 
-The backend separates:
+The backend follows:
 
 ```text
 Routes
+   ↓
+Middleware
    ↓
 Controllers
    ↓
@@ -365,7 +397,11 @@ Database
 
 ### Routes
 
-Define HTTP endpoints.
+Define API endpoints.
+
+### Middleware
+
+Handle cross-cutting concerns such as authentication, validation, rate limiting, and errors.
 
 ### Controllers
 
@@ -377,185 +413,367 @@ Contain business logic.
 
 ### Models
 
-Handle persistence and database interaction.
+Handle database persistence.
+
+---
+
+## 3. Authentication and Authorization Are Separate
+
+Authentication answers:
+
+```text
+Who is the user?
+```
+
+Authorization answers:
+
+```text
+What can this user do?
+```
+
+Both are enforced independently.
+
+---
+
+## 4. Backend Is the Security Boundary
+
+Frontend permission checks exist for user experience.
+
+Backend authorization provides actual security.
+
+A hidden frontend button is not an authorization mechanism.
+
+---
+
+## 5. Resource-Level Authorization
+
+Authorization is evaluated against the requested resource.
+
+For example:
+
+```text
+User
+ │
+ └── Organization
+       │
+       └── Board
+             │
+             └── Card
+```
+
+Access to one board does not automatically grant access to another board.
+
+---
+
+# Technology Stack
+
+## Frontend
+
+| Technology       | Purpose                       |
+| ---------------- | ----------------------------- |
+| React            | User interface                |
+| TypeScript       | Static typing                 |
+| Vite             | Development and build tooling |
+| React Router     | Client-side routing           |
+| TanStack Query   | Server state and caching      |
+| Axios            | HTTP communication            |
+| Socket.IO Client | Real-time communication       |
+| Zod              | Validation                    |
+| Tailwind CSS     | Styling                       |
+
+---
+
+## Backend
+
+| Technology         | Purpose                    |
+| ------------------ | -------------------------- |
+| Node.js            | Runtime                    |
+| Express            | HTTP server                |
+| TypeScript         | Static typing              |
+| MongoDB            | Database                   |
+| Mongoose           | MongoDB ODM                |
+| JWT                | Authentication             |
+| bcrypt             | Password hashing           |
+| Zod                | Request validation         |
+| Socket.IO          | Real-time communication    |
+| Pino               | Logging                    |
+| Helmet             | Security headers           |
+| CORS               | Cross-origin configuration |
+| express-rate-limit | Rate limiting              |
+
+---
+
+## Development and Infrastructure
+
+| Technology            | Purpose                   |
+| --------------------- | ------------------------- |
+| Git                   | Version control           |
+| GitHub                | Repository                |
+| pnpm                  | Workspace package manager |
+| Docker                | Containerization          |
+| Docker Compose        | Local orchestration       |
+| Nginx                 | Reverse proxy             |
+| GitHub Actions        | CI/CD                     |
+| Vitest                | Testing                   |
+| Supertest             | API testing               |
+| React Testing Library | Frontend testing          |
+| ESLint                | Linting                   |
+| Prettier              | Formatting                |
+| Mermaid               | Architecture diagrams     |
+
+---
+
+# Repository Structure
+
+The project uses a workspace-oriented repository structure.
+
+```text
+trello/
+│
+├── apps/
+│   │
+│   ├── api/
+│   │   ├── src/
+│   │   └── tests/
+│   │
+│   └── web/
+│       ├── src/
+│       └── tests/
+│
+├── packages/
+│   │
+│   ├── config/
+│   │   ├── src/
+│   │   └── package.json
+│   │
+│   ├── types/
+│   │   ├── src/
+│   │   └── package.json
+│   │
+│   └── validation/
+│       ├── src/
+│       └── package.json
+│
+├── docs/
+│   └── architecture/
+│       └── README.md
+│
+├── infrastructure/
+│   │
+│   ├── docker/
+│   │
+│   └── nginx/
+│       └── nginx.conf
+│
+├── scripts/
+│   └── bootstrap-startup-platform.sh
+│
+├── .github/
+│   └── workflows/
+│
+├── package.json
+├── pnpm-workspace.yaml
+├── pnpm-lock.yaml
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+---
+
+# Workspace Architecture
+
+The repository is divided into applications and shared packages.
+
+```text
+apps/
+│
+├── api/
+│   └── Backend application
+│
+└── web/
+    └── Frontend application
+```
+
+Shared functionality:
+
+```text
+packages/
+│
+├── config/
+├── types/
+└── validation/
+```
+
+Shared packages prevent duplicated definitions between the frontend and backend.
 
 ---
 
 # Frontend Architecture
 
-The frontend is organized around feature modules.
-
-Example:
-
 ```text
-features/
-└── boards/
-    ├── components/
-    ├── pages/
-    ├── hooks/
-    ├── api/
-    ├── realtime/
-    ├── types.ts
-    └── index.ts
+apps/web/src/
+│
+├── app/
+│   ├── App.tsx
+│   ├── providers/
+│   │   ├── AuthProvider.tsx
+│   │   ├── QueryProvider.tsx
+│   │   └── SocketProvider.tsx
+│   │
+│   └── router/
+│       └── AppRouter.tsx
+│
+├── features/
+│   ├── auth/
+│   ├── organizations/
+│   ├── members/
+│   ├── boards/
+│   ├── lists/
+│   ├── cards/
+│   ├── comments/
+│   ├── labels/
+│   ├── notifications/
+│   ├── activity/
+│   └── presence/
+│
+├── authorization/
+│
+├── components/
+│
+├── layouts/
+│
+├── hooks/
+│
+├── services/
+│
+├── utils/
+│
+└── main.tsx
 ```
 
-This keeps board-related code together.
-
-The same pattern is used for:
+Each feature can contain:
 
 ```text
-auth
-organizations
-members
-boards
-lists
-cards
-comments
-labels
-notifications
-activity
-presence
+components/
+pages/
+hooks/
+api/
+realtime/
+types/
 ```
 
 ---
 
 # Backend Architecture
 
-Each backend feature follows a consistent structure:
-
 ```text
-boards/
-├── board.controller.ts
-├── board.service.ts
-├── board.routes.ts
-├── board.validation.ts
-├── board.types.ts
-└── board.model.ts
-```
-
-The request lifecycle is:
-
-```text
-HTTP Request
-     │
-     ▼
-Authentication
-     │
-     ▼
-Validation
-     │
-     ▼
-Authorization
-     │
-     ▼
-Controller
-     │
-     ▼
-Service
-     │
-     ▼
-Model
-     │
-     ▼
-MongoDB
+apps/api/src/
+│
+├── app.ts
+├── server.ts
+│
+├── config/
+│   ├── env.ts
+│   ├── database.ts
+│   └── logger.ts
+│
+├── modules/
+│   ├── auth/
+│   ├── users/
+│   ├── organizations/
+│   ├── members/
+│   ├── boards/
+│   ├── lists/
+│   ├── cards/
+│   ├── comments/
+│   ├── labels/
+│   ├── notifications/
+│   └── activity/
+│
+├── authorization/
+│   ├── permissions.ts
+│   ├── roles.ts
+│   ├── permission.service.ts
+│   ├── authorization.middleware.ts
+│   │
+│   └── policies/
+│       ├── organization.policy.ts
+│       ├── member.policy.ts
+│       ├── board.policy.ts
+│       ├── list.policy.ts
+│       ├── card.policy.ts
+│       └── comment.policy.ts
+│
+├── realtime/
+│   ├── socket.server.ts
+│   ├── socket.auth.ts
+│   ├── rooms/
+│   ├── events/
+│   └── emitters/
+│
+├── middleware/
+│
+├── database/
+│
+├── utils/
+│
+└── types/
 ```
 
 ---
 
-# Authentication
+# Authorization Architecture
 
-Authentication answers:
-
-> Who is this user?
-
-The project uses JWT-based authentication.
+The authorization system uses:
 
 ```text
-Login
-  │
-  ▼
-Credentials validation
-  │
-  ▼
-Password verification
-  │
-  ▼
-JWT generation
-  │
-  ▼
-Authenticated client
+RBAC
++
+Permissions
++
+Resource-Level Policies
 ```
 
-Subsequent requests provide the authentication credentials.
-
-The backend authentication middleware validates the token and attaches the authenticated user to the request context.
-
----
-
-# Authorization
-
-Authorization answers:
-
-> What can this user do?
-
-Authorization is implemented as:
-
-```text
-Role
-  │
-  ▼
-Permission
-  │
-  ▼
-Resource Policy
-  │
-  ▼
-ALLOW / DENY
-```
-
-The system uses:
-
-* RBAC
-* explicit permissions
-* resource-level policies
-
-Authorization is enforced on the backend.
-
-Frontend authorization is used primarily to control UI visibility and user experience.
-
----
-
-# RBAC Model
-
-Users can have different roles depending on their organization or board membership.
-
-Example:
+The conceptual relationship is:
 
 ```text
 User
-│
-├── Organization A
-│   ├── Role: Admin
-│   │
-│   ├── Board X
-│   │   └── Role: Admin
-│   │
-│   └── Board Y
-│       └── Role: Member
-│
-└── Organization B
-    └── Role: Member
+ │
+ ├── Organization Membership
+ │       │
+ │       └── Organization Role
+ │
+ └── Board Membership
+         │
+         └── Board Role
 ```
-
-This avoids relying on a single global user role.
 
 ---
 
-# Permissions
+## Roles
 
-Permissions are explicit actions.
+Example organization roles:
 
-Examples:
+```text
+Admin
+Member
+Viewer
+```
+
+Example board roles:
+
+```text
+Admin
+Member
+Viewer
+```
+
+---
+
+## Permissions
+
+Permissions describe actions.
 
 ```text
 organization:view
@@ -585,385 +803,298 @@ comment:update
 comment:delete
 ```
 
-Permissions are mapped to roles.
+---
+
+## Policies
+
+Policies answer whether a user can perform an operation against a particular resource.
+
+```text
+organization.policy.ts
+member.policy.ts
+board.policy.ts
+list.policy.ts
+card.policy.ts
+comment.policy.ts
+```
 
 ---
 
-# Resource Policies
-
-Policies determine whether a specific user can operate on a specific resource.
-
-For example:
-
-```text
-canUpdateBoard(user, board)
-```
-
-may evaluate:
-
-1. Is the user authenticated?
-2. Is the user a member of the organization?
-3. Is the user a member of the board?
-4. What is the user's role?
-5. Does that role have the required permission?
-6. Is the operation allowed on this resource?
-
-This prevents unauthorized access caused by simply guessing resource IDs.
-
----
-
-# REST API Architecture
-
-The backend exposes REST APIs.
-
-Example structure:
-
-```text
-/api/v1/auth
-/api/v1/users
-/api/v1/organizations
-/api/v1/members
-/api/v1/boards
-/api/v1/lists
-/api/v1/cards
-/api/v1/comments
-/api/v1/labels
-/api/v1/notifications
-/api/v1/activity
-```
-
-Typical request flow:
+# Authentication Flow
 
 ```text
 Client
   │
   ▼
-Route
+POST /auth/login
   │
   ▼
-Middleware
+Auth Controller
   │
-  ├── Authentication
-  ├── Validation
-  ├── Authorization
-  └── Rate Limiting
+  ▼
+Auth Service
+  │
+  ├── Find User
+  ├── Verify Password
+  └── Generate JWT
+  │
+  ▼
+Client
+```
+
+Protected request:
+
+```text
+Client
+  │
+  ▼
+HTTP Request
+  │
+  ▼
+Authentication Middleware
+  │
+  ▼
+Verify JWT
+  │
+  ▼
+req.user
+  │
+  ▼
+Authorization
   │
   ▼
 Controller
-  │
-  ▼
-Service
-  │
-  ▼
-Model
-  │
-  ▼
-MongoDB
 ```
 
 ---
 
-# Realtime Architecture
-
-Realtime collaboration is implemented using Socket.IO.
+# Request Flow
 
 ```text
-Socket.IO Client
-       │
-       ▼
-Socket.IO Server
-       │
-       ├── Authentication
-       ├── Authorization
-       ├── Rooms
-       ├── Events
-       └── Emitters
+HTTP Request
+     │
+     ▼
+Authentication
+     │
+     ├── 401 Unauthorized
+     │
+     ▼
+Validation
+     │
+     ├── 400 Bad Request
+     │
+     ▼
+Authorization
+     │
+     ├── 403 Forbidden
+     │
+     ▼
+Controller
+     │
+     ▼
+Service
+     │
+     ▼
+Model
+     │
+     ▼
+MongoDB
+     │
+     ▼
+Response
 ```
-
-Realtime domains include:
-
-* Boards
-* Lists
-* Cards
-* Comments
-* Notifications
-* Presence
 
 ---
 
-# Socket Authorization
+# Real-Time Architecture
 
-Socket connections are authenticated and authorized before joining protected rooms.
+Socket.IO provides real-time communication.
+
+```text
+Frontend
+    │
+    │ Socket.IO
+    ▼
+Socket Server
+    │
+    ├── Authentication
+    ├── Authorization
+    ├── Rooms
+    ├── Events
+    └── Emitters
+```
+
+---
+
+## Rooms
+
+```text
+Board Rooms
+Organization Rooms
+User Rooms
+```
 
 Example:
 
 ```text
-Client
-  │
-  ▼
-Socket connection
-  │
-  ▼
-JWT authentication
-  │
-  ▼
-User identification
-  │
-  ▼
-Board authorization
-  │
-  ├── DENY
-  │
-  └── ALLOW
-       │
-       ▼
-   Board room
+board:123
 ```
 
-A user must not be able to join another user's board room simply by knowing its ID.
+Only authorized users may join the room.
 
 ---
 
-# Database
-
-The application uses:
+## Events
 
 ```text
-MongoDB
+Board Events
+List Events
+Card Events
+Comment Events
+Notification Events
+Presence Events
 ```
 
-through:
+---
+
+## Realtime Security
 
 ```text
-Mongoose
+Socket Connection
+       │
+       ▼
+JWT Authentication
+       │
+       ▼
+Identify User
+       │
+       ▼
+Resource Authorization
+       │
+       ├── Denied
+       │
+       └── Allowed
+              │
+              ▼
+          Join Room
 ```
 
-The primary domain entities are:
+---
+
+# Data Model
 
 ```text
 User
-Organization
-Membership
-Board
-List
-Card
+ │
+ ├── Organization Membership
+ │
+ └── Board Membership
+        │
+        ▼
+     Organization
+        │
+        └── Board
+              │
+              ├── List
+              │     │
+              │     └── Card
+              │
+              ├── Members
+              │
+              └── Activity
+```
+
+Additional entities:
+
+```text
 Comment
 Label
 Notification
 Activity
 ```
 
-Feature modules own their corresponding models.
+---
 
-Example:
+# API Structure
+
+The API uses versioned REST endpoints.
+
+Base:
 
 ```text
-modules/
-├── boards/
-│   └── board.model.ts
-│
-├── cards/
-│   └── card.model.ts
-│
-└── comments/
-    └── comment.model.ts
+/api/v1
 ```
+
+## Authentication
+
+```text
+POST   /auth/register
+POST   /auth/login
+POST   /auth/logout
+```
+
+## Organizations
+
+```text
+GET    /organizations
+POST   /organizations
+GET    /organizations/:organizationId
+PATCH  /organizations/:organizationId
+DELETE /organizations/:organizationId
+```
+
+## Members
+
+```text
+GET    /organizations/:organizationId/members
+POST   /organizations/:organizationId/members
+DELETE /organizations/:organizationId/members/:memberId
+```
+
+## Boards
+
+```text
+GET    /boards
+POST   /boards
+GET    /boards/:boardId
+PATCH  /boards/:boardId
+DELETE /boards/:boardId
+```
+
+## Lists
+
+```text
+POST   /boards/:boardId/lists
+PATCH  /lists/:listId
+DELETE /lists/:listId
+```
+
+## Cards
+
+```text
+POST   /lists/:listId/cards
+GET    /cards/:cardId
+PATCH  /cards/:cardId
+DELETE /cards/:cardId
+PATCH  /cards/:cardId/move
+```
+
+## Comments
+
+```text
+GET    /cards/:cardId/comments
+POST   /cards/:cardId/comments
+PATCH  /comments/:commentId
+DELETE /comments/:commentId
+```
+
+The API surface may evolve as individual features are implemented.
 
 ---
 
-# Validation
+# Environment Configuration
 
-Incoming data is validated before reaching business logic.
-
-Example:
-
-```text
-HTTP Request
-     │
-     ▼
-Validation
-     │
-     ├── Invalid → 400
-     │
-     ▼
-Authorization
-     │
-     ▼
-Controller
-```
-
-Zod is used to define schemas for request validation.
-
-Example:
-
-```ts
-const createBoardSchema = z.object({
-  name: z.string().min(1).max(100)
-});
-```
-
----
-
-# Error Handling
-
-The backend uses centralized error handling.
-
-Expected structure:
-
-```text
-Request
-  │
-  ▼
-Controller
-  │
-  ├── Success
-  │
-  └── Error
-        │
-        ▼
-   Error Middleware
-        │
-        ▼
-   Standard Response
-```
-
-The project includes:
-
-```text
-ApiError
-asyncHandler
-error.middleware
-notFound.middleware
-```
-
-This prevents every controller from reinventing error handling.
-
----
-
-# Testing
-
-Testing is divided into multiple layers.
-
-```text
-tests/
-├── unit/
-├── integration/
-├── authorization/
-└── realtime/
-```
-
-## Unit Tests
-
-Test individual services, utilities, policies, and business logic.
-
-Example:
-
-```text
-board.service.test.ts
-auth.service.test.ts
-```
-
-## Integration Tests
-
-Test complete API flows.
-
-Example:
-
-```text
-POST /api/v1/auth/login
-GET /api/v1/boards
-POST /api/v1/cards
-```
-
-## Authorization Tests
-
-Verify that users cannot perform operations outside their permissions.
-
-Examples:
-
-```text
-organization.authorization.test.ts
-board.authorization.test.ts
-card.authorization.test.ts
-member.authorization.test.ts
-```
-
-## Realtime Tests
-
-Verify Socket.IO behavior.
-
-Examples:
-
-```text
-board.socket.test.ts
-card.socket.test.ts
-presence.socket.test.ts
-```
-
----
-
-# Docker
-
-Docker is used to provide reproducible development and deployment environments.
-
-The project contains:
-
-```text
-docker/
-├── frontend.Dockerfile
-├── backend.Dockerfile
-└── nginx.Dockerfile
-```
-
-Docker Compose is used to orchestrate the local services.
-
-Expected architecture:
-
-```text
-                 Docker Compose
-                       │
-        ┌──────────────┼──────────────┐
-        │              │              │
-    Frontend        Backend        MongoDB
-        │              │
-        └─────── Nginx ┘
-```
-
----
-
-# Nginx
-
-Nginx acts as the reverse proxy.
-
-Conceptually:
-
-```text
-                   Internet
-                      │
-                      ▼
-                   Nginx
-                  /     \
-                 /       \
-                ▼         ▼
-          Frontend      Backend
-                         │
-                         ▼
-                      Socket.IO
-```
-
-Nginx can also handle:
-
-* reverse proxying
-* static file serving
-* request routing
-* TLS termination
-* compression
-
----
-
-# Environment Variables
-
-Create the local environment file:
+Create a local environment file:
 
 ```bash
 cp .env.example .env
@@ -978,12 +1109,10 @@ PORT=5000
 
 MONGODB_URI=mongodb://localhost:27017/trello
 
-JWT_ACCESS_SECRET=your-access-secret
-JWT_REFRESH_SECRET=your-refresh-secret
+JWT_ACCESS_SECRET=your_access_secret
+JWT_REFRESH_SECRET=your_refresh_secret
 
 CLIENT_URL=http://localhost:5173
-
-CORS_ORIGIN=http://localhost:5173
 ```
 
 Never commit `.env`.
@@ -992,18 +1121,15 @@ Only `.env.example` should be committed.
 
 ---
 
-# Local Development
+# Prerequisites
 
-## Prerequisites
-
-Install:
+Required:
 
 * Node.js
 * pnpm
 * Git
-* Docker
-* Docker Compose
 * MongoDB or Docker
+* Docker and Docker Compose
 
 Verify:
 
@@ -1017,166 +1143,1194 @@ docker compose version
 
 ---
 
-## Clone the Repository
+# Installation
+
+Clone the repository:
 
 ```bash
-git clone git@github.com:harshitd99/trello.git
+git clone <repository-url>
 cd trello
 ```
 
----
-
-## Install Dependencies
+Install dependencies:
 
 ```bash
 pnpm install
 ```
 
----
-
-## Configure Environment
+Create environment configuration:
 
 ```bash
 cp .env.example .env
 ```
 
-Update the environment variables as required.
+Configure the required environment variables.
 
 ---
 
-## Start Development
+# Development
 
-The root workspace is designed to run frontend and backend packages together.
+Run the web application:
+
+```bash
+pnpm --filter web dev
+```
+
+Run the API:
+
+```bash
+pnpm --filter api dev
+```
+
+If a root development script is configured:
 
 ```bash
 pnpm dev
 ```
 
-Frontend:
-
-```text
-http://localhost:5173
-```
-
-Backend:
-
-```text
-http://localhost:5000
-```
-
-The exact ports may change as the application configuration evolves.
-
 ---
 
-# Useful Commands
+# Build
 
-## Install dependencies
-
-```bash
-pnpm install
-```
-
-## Start development
-
-```bash
-pnpm dev
-```
-
-## Build
+Build the complete workspace:
 
 ```bash
 pnpm build
 ```
 
-## Run tests
+Build individual applications:
+
+```bash
+pnpm --filter web build
+pnpm --filter api build
+```
+
+---
+
+# Type Checking
+
+```bash
+pnpm typecheck
+```
+
+The project should maintain strict TypeScript checking across applications and shared packages.
+
+---
+
+# Testing
+
+Testing is divided into:
+
+```text
+Tests
+│
+├── Unit
+├── Integration
+├── Authorization
+└── Realtime
+```
+
+Run tests:
 
 ```bash
 pnpm test
 ```
 
-## Lint
+---
+
+## Unit Tests
+
+Unit tests verify:
+
+* Services
+* Utilities
+* Policies
+* Validation
+* Business logic
+
+---
+
+## Integration Tests
+
+Integration tests verify complete API behavior:
+
+```text
+Authentication
+Organizations
+Members
+Boards
+Lists
+Cards
+Comments
+Notifications
+```
+
+---
+
+## Authorization Tests
+
+Authorization is tested independently.
+
+Important cases:
+
+```text
+Authorized user → succeeds
+
+Unauthorized user → 403
+
+Unauthenticated user → 401
+
+User accessing another organization's resource → denied
+
+User accessing another board → denied
+```
+
+---
+
+## Realtime Tests
+
+Realtime tests verify:
+
+* Socket authentication
+* Room authorization
+* Event delivery
+* Reconnection
+* Presence
+
+---
+
+# Code Quality
+
+Run linting:
 
 ```bash
 pnpm lint
 ```
 
-## Type check
+Run formatting:
 
 ```bash
-pnpm typecheck
+pnpm format
+```
+
+Check formatting:
+
+```bash
+pnpm format:check
+```
+
+The project uses:
+
+```text
+TypeScript
+ESLint
+Prettier
+```
+
+---
+
+# Docker
+
+Docker is used for containerization.
+
+Conceptually:
+
+```text
+                    Internet
+                       │
+                       ▼
+                    Nginx
+                 ┌─────┴─────┐
+                 │           │
+                 ▼           ▼
+             Frontend      Backend
+                              │
+                              ▼
+                           MongoDB
+```
+
+---
+
+## Docker Services
+
+The production-oriented environment can contain:
+
+```text
+Frontend
+Backend
+MongoDB
+Nginx
+```
+
+---
+
+## Start Docker
+
+```bash
+docker compose up --build
+```
+
+Background:
+
+```bash
+docker compose up -d --build
+```
+
+Stop:
+
+```bash
+docker compose down
+```
+
+Logs:
+
+```bash
+docker compose logs -f
+```
+
+---
+
+# Nginx
+
+Nginx acts as the reverse proxy.
+
+```text
+Internet
+   │
+   ▼
+ Nginx
+   │
+   ├── /
+   │    └── Frontend
+   │
+   ├── /api
+   │    └── Backend
+   │
+   └── /socket.io
+        └── Socket.IO
+```
+
+Nginx is responsible for:
+
+* Reverse proxying
+* Frontend routing
+* API routing
+* WebSocket support
+* Compression
+* Production HTTP configuration
+* HTTPS/TLS configuration
+
+---
+
+# CI/CD
+
+GitHub Actions handles automated workflows.
+
+```text
+Git Push
+    │
+    ▼
+GitHub Actions
+    │
+    ├── Install Dependencies
+    ├── Type Check
+    ├── Lint
+    ├── Test
+    ├── Build
+    ├── Docker Build
+    └── Deploy
+```
+
+Workflow files:
+
+```text
+.github/workflows/
+├── test.yml
+├── lint.yml
+└── deploy.yml
 ```
 
 ---
 
 # Git Workflow
 
-The project uses Git for version control.
-
-Main branch:
+Recommended branch structure:
 
 ```text
 main
+│
+└── production/startup-platform
+        │
+        ├── feature/auth
+        ├── feature/boards
+        ├── feature/cards
+        └── feature/realtime
 ```
 
-Feature branches can follow:
-
-```text
-feature/auth
-feature/organizations
-feature/boards
-feature/cards
-feature/realtime
-feature/authorization
-```
-
-Example:
+Create a feature branch:
 
 ```bash
-git checkout -b feature/auth
+git checkout -b feature/boards
 ```
 
-After completing the work:
+Commit:
 
 ```bash
 git add .
-git commit -m "feat: implement authentication"
-git push -u origin feature/auth
+git commit -m "feat: add board module"
+```
+
+Push:
+
+```bash
+git push -u origin feature/boards
 ```
 
 ---
 
-# CI/CD
+# Commit Convention
 
-GitHub Actions is used for automation.
-
-Workflow structure:
+Recommended format:
 
 ```text
-.github/
-└── workflows/
-    ├── test.yml
-    ├── lint.yml
-    └── deploy.yml
+feat: add board creation
+fix: prevent unauthorized board access
+refactor: simplify card service
+test: add board authorization tests
+docs: update architecture documentation
+chore: update dependencies
+build: update docker configuration
+ci: add test workflow
 ```
 
-The intended pipeline is:
+---
+
+# Implementation Tracker
+
+The implementation tracker is the **source of truth for project progress**.
+
+## Status Legend
+
+| Status | Meaning     |
+| ------ | ----------- |
+| ⬜      | Not Started |
+| 🟡     | In Progress |
+| 🟢     | Completed   |
+| 🔵     | Verified    |
+| 🔴     | Blocked     |
+| ⏸️     | Deferred    |
+
+---
+
+# Overall Progress
+
+| Area                    | Status         |
+| ----------------------- | -------------- |
+| Repository Foundation   | 🟢 Completed   |
+| Workspace Architecture  | 🟢 Completed   |
+| Shared Packages         | 🟢 Completed   |
+| API Foundation          | 🟡 In Progress |
+| Web Foundation          | 🟡 In Progress |
+| Authentication          | ⬜ Not Started  |
+| Authorization           | ⬜ Not Started  |
+| Organizations           | ⬜ Not Started  |
+| Members                 | ⬜ Not Started  |
+| Boards                  | ⬜ Not Started  |
+| Lists                   | ⬜ Not Started  |
+| Cards                   | ⬜ Not Started  |
+| Comments                | ⬜ Not Started  |
+| Labels                  | ⬜ Not Started  |
+| Notifications           | ⬜ Not Started  |
+| Activity                | ⬜ Not Started  |
+| Real-Time Collaboration | ⬜ Not Started  |
+| Testing                 | 🟡 In Progress |
+| Docker                  | ⬜ Not Started  |
+| Nginx                   | ⬜ Not Started  |
+| CI/CD                   | ⬜ Not Started  |
+| Production Deployment   | ⬜ Not Started  |
+
+---
+
+# Phase 0 — Project Foundation
+
+## Repository
+
+* [x] Initialize Git repository
+* [x] Create GitHub repository
+* [x] Configure `.gitignore`
+* [x] Create root README
+* [x] Establish development branch
+* [x] Establish feature branch workflow
+
+## Workspace
+
+* [x] Create `apps/`
+* [x] Create `apps/api`
+* [x] Create `apps/web`
+* [x] Create `packages/`
+* [x] Create `packages/config`
+* [x] Create `packages/types`
+* [x] Create `packages/validation`
+* [x] Create `docs/`
+* [x] Create `infrastructure/`
+* [x] Create `scripts/`
+
+## Package Management
+
+* [x] Configure pnpm workspace
+* [x] Configure root package
+* [x] Configure workspace scripts
+* [x] Generate lockfile
+* [x] Verify workspace installation
+
+---
+
+# Phase 1 — Shared Packages
+
+## Config
+
+* [x] Create config package
+* [ ] Environment validation
+* [ ] Development configuration
+* [ ] Production configuration
+* [ ] Configuration tests
+
+## Types
+
+* [x] Create types package
+* [ ] Common API types
+* [ ] Response types
+* [ ] Pagination types
+* [ ] Authentication types
+* [ ] Domain types
+* [ ] Realtime event types
+
+## Validation
+
+* [x] Create validation package
+* [ ] Shared Zod schemas
+* [ ] Authentication schemas
+* [ ] Organization schemas
+* [ ] Board schemas
+* [ ] List schemas
+* [ ] Card schemas
+* [ ] Comment schemas
+* [ ] Validation tests
+
+---
+
+# Phase 2 — Backend Foundation
+
+* [ ] Express application
+* [ ] Server entry point
+* [ ] Environment configuration
+* [ ] Database connection
+* [ ] Health endpoint
+* [ ] Error middleware
+* [ ] Not-found middleware
+* [ ] Rate limiting
+* [ ] CORS
+* [ ] Helmet
+* [ ] Logging
+* [ ] Database indexes
+* [ ] Database seed infrastructure
+* [ ] API error utility
+* [ ] Async handler
+* [ ] Pagination utility
+* [ ] Graceful shutdown
+
+---
+
+# Phase 3 — Frontend Foundation
+
+* [ ] React application
+* [ ] Vite configuration
+* [ ] TypeScript configuration
+* [ ] React Router
+* [ ] TanStack Query
+* [ ] Axios client
+* [ ] Socket.IO client
+* [ ] Auth provider
+* [ ] Query provider
+* [ ] Socket provider
+* [ ] Application router
+* [ ] Shared UI components
+* [x] Initial web smoke test
+* [ ] Complete Vitest configuration
+* [ ] React Testing Library configuration
+
+---
+
+# Phase 4 — Authentication
+
+## Backend
+
+* [ ] User model
+* [ ] Registration
+* [ ] Login
+* [ ] Password hashing
+* [ ] Password verification
+* [ ] JWT access token
+* [ ] JWT refresh token
+* [ ] Authentication middleware
+* [ ] Logout
+* [ ] Authentication validation
+* [ ] Authentication error handling
+
+## Frontend
+
+* [ ] Login page
+* [ ] Signup page
+* [ ] Login form
+* [ ] Signup form
+* [ ] Authentication state
+* [ ] Protected routes
+* [ ] Logout
+* [ ] Token handling
+* [ ] Authentication errors
+
+## Tests
+
+* [ ] Registration tests
+* [ ] Login tests
+* [ ] Invalid credentials tests
+* [ ] JWT tests
+* [ ] Protected route tests
+* [ ] Frontend authentication tests
+
+---
+
+# Phase 5 — Authorization
+
+## Roles
+
+* [ ] Organization roles
+* [ ] Board roles
+* [ ] Role hierarchy
+* [ ] Role documentation
+
+## Permissions
+
+* [ ] Organization permissions
+* [ ] Member permissions
+* [ ] Board permissions
+* [ ] List permissions
+* [ ] Card permissions
+* [ ] Comment permissions
+
+## Policies
+
+* [ ] Organization policy
+* [ ] Member policy
+* [ ] Board policy
+* [ ] List policy
+* [ ] Card policy
+* [ ] Comment policy
+
+## Security
+
+* [ ] Permission service
+* [ ] Authorization middleware
+* [ ] Resource authorization
+* [ ] Membership checks
+* [ ] Ownership checks
+* [ ] IDOR protection
+
+## Tests
+
+* [ ] Organization authorization
+* [ ] Member authorization
+* [ ] Board authorization
+* [ ] List authorization
+* [ ] Card authorization
+* [ ] Comment authorization
+* [ ] Cross-organization access tests
+* [ ] Cross-board access tests
+
+---
+
+# Phase 6 — Organizations
+
+## Backend
+
+* [ ] Organization model
+* [ ] Create organization
+* [ ] List organizations
+* [ ] Get organization
+* [ ] Update organization
+* [ ] Delete organization
+* [ ] Organization validation
+* [ ] Organization authorization
+
+## Frontend
+
+* [ ] Organization list
+* [ ] Organization creation
+* [ ] Organization dashboard
+* [ ] Organization settings
+* [ ] Organization switching
+
+## Tests
+
+* [ ] Organization CRUD
+* [ ] Organization validation
+* [ ] Organization authorization
+
+---
+
+# Phase 7 — Members
+
+## Backend
+
+* [ ] Membership model
+* [ ] Add member
+* [ ] List members
+* [ ] Get member
+* [ ] Update member role
+* [ ] Remove member
+* [ ] Membership authorization
+
+## Frontend
+
+* [ ] Member list
+* [ ] Invite member
+* [ ] Remove member
+* [ ] Role management
+* [ ] Permission-aware UI
+
+## Tests
+
+* [ ] Member CRUD
+* [ ] Role tests
+* [ ] Authorization tests
+
+---
+
+# Phase 8 — Boards
+
+## Backend
+
+* [ ] Board model
+* [ ] Create board
+* [ ] List boards
+* [ ] Get board
+* [ ] Update board
+* [ ] Delete board
+* [ ] Board membership
+* [ ] Board authorization
+
+## Frontend
+
+* [ ] Board dashboard
+* [ ] Board creation
+* [ ] Board header
+* [ ] Board sidebar
+* [ ] Board settings
+* [ ] Board members
+* [ ] Permission-aware actions
+
+## Tests
+
+* [ ] Board CRUD
+* [ ] Board membership
+* [ ] Board authorization
+
+---
+
+# Phase 9 — Lists
+
+## Backend
+
+* [ ] List model
+* [ ] Create list
+* [ ] Update list
+* [ ] Delete list
+* [ ] Reorder lists
+* [ ] List authorization
+
+## Frontend
+
+* [ ] List component
+* [ ] Create list
+* [ ] Edit list
+* [ ] Delete list
+* [ ] Reorder lists
+
+## Tests
+
+* [ ] List CRUD
+* [ ] List ordering
+* [ ] List authorization
+
+---
+
+# Phase 10 — Cards
+
+## Backend
+
+* [ ] Card model
+* [ ] Create card
+* [ ] Get card
+* [ ] Update card
+* [ ] Delete card
+* [ ] Move card
+* [ ] Assign card
+* [ ] Card ordering
+* [ ] Card authorization
+
+## Frontend
+
+* [ ] Card component
+* [ ] Card creation
+* [ ] Card editor
+* [ ] Card modal
+* [ ] Card movement
+* [ ] Card assignment
+* [ ] Card activity
+* [ ] Permission-aware actions
+
+## Tests
+
+* [ ] Card CRUD
+* [ ] Card movement
+* [ ] Card assignment
+* [ ] Card authorization
+
+---
+
+# Phase 11 — Comments
+
+## Backend
+
+* [ ] Comment model
+* [ ] Create comment
+* [ ] List comments
+* [ ] Update comment
+* [ ] Delete comment
+* [ ] Comment authorization
+
+## Frontend
+
+* [ ] Comment list
+* [ ] Comment editor
+* [ ] Create comment
+* [ ] Edit comment
+* [ ] Delete comment
+
+## Tests
+
+* [ ] Comment CRUD
+* [ ] Comment ownership
+* [ ] Comment authorization
+
+---
+
+# Phase 12 — Labels
+
+* [ ] Label model
+* [ ] Create label
+* [ ] Update label
+* [ ] Delete label
+* [ ] Assign label
+* [ ] Remove label
+* [ ] Label UI
+* [ ] Label authorization
+* [ ] Label tests
+
+---
+
+# Phase 13 — Activity
+
+## Backend
+
+* [ ] Activity model
+* [ ] Activity service
+* [ ] Activity creation
+* [ ] Activity retrieval
+* [ ] Activity authorization
+
+## Activity Events
+
+* [ ] Board created
+* [ ] Board updated
+* [ ] List created
+* [ ] List updated
+* [ ] Card created
+* [ ] Card updated
+* [ ] Card moved
+* [ ] Card assigned
+* [ ] Comment created
+* [ ] Member added
+* [ ] Member removed
+
+## Frontend
+
+* [ ] Activity feed
+* [ ] Card activity
+* [ ] Activity formatting
+
+---
+
+# Phase 14 — Notifications
+
+## Backend
+
+* [ ] Notification model
+* [ ] Notification service
+* [ ] Create notification
+* [ ] List notifications
+* [ ] Mark as read
+* [ ] Delete notification
+
+## Frontend
+
+* [ ] Notification center
+* [ ] Notification badge
+* [ ] Notification list
+* [ ] Read/unread state
+
+## Tests
+
+* [ ] Notification tests
+* [ ] Notification authorization
+
+---
+
+# Phase 15 — Real-Time Collaboration
+
+## Socket Server
+
+* [ ] Socket.IO server
+* [ ] Socket authentication
+* [ ] Socket authorization
+* [ ] Connection handling
+* [ ] Disconnection handling
+
+## Rooms
+
+* [ ] Board rooms
+* [ ] Organization rooms
+* [ ] User rooms
+* [ ] Room authorization
+
+## Events
+
+* [ ] Board events
+* [ ] List events
+* [ ] Card events
+* [ ] Comment events
+* [ ] Notification events
+* [ ] Presence events
+
+## Emitters
+
+* [ ] Board emitter
+* [ ] Card emitter
+* [ ] Notification emitter
+* [ ] Activity emitter
+
+## Frontend
+
+* [ ] Socket connection
+* [ ] Reconnection
+* [ ] Event subscriptions
+* [ ] Event cleanup
+* [ ] Realtime board updates
+* [ ] Realtime card updates
+* [ ] Realtime comments
+* [ ] Realtime notifications
+* [ ] Presence indicators
+
+## Tests
+
+* [ ] Socket authentication
+* [ ] Room authorization
+* [ ] Board events
+* [ ] Card events
+* [ ] Presence
+
+---
+
+# Phase 16 — Frontend UX
+
+* [ ] Dashboard
+* [ ] Responsive layout
+* [ ] Loading states
+* [ ] Error states
+* [ ] Empty states
+* [ ] Form validation
+* [ ] Toast notifications
+* [ ] Modal system
+* [ ] Dropdown system
+* [ ] Drag-and-drop
+* [ ] Keyboard accessibility
+* [ ] Mobile responsiveness
+* [ ] Permission-aware UI
+* [ ] Optimistic updates
+
+---
+
+# Phase 17 — Testing
+
+## Unit
+
+* [ ] Utility tests
+* [ ] Service tests
+* [ ] Policy tests
+* [ ] Validation tests
+
+## Integration
+
+* [ ] Authentication API
+* [ ] Organization API
+* [ ] Member API
+* [ ] Board API
+* [ ] List API
+* [ ] Card API
+* [ ] Comment API
+* [ ] Notification API
+
+## Authorization
+
+* [ ] Role tests
+* [ ] Permission tests
+* [ ] Ownership tests
+* [ ] Cross-organization tests
+* [ ] Cross-board tests
+* [ ] IDOR tests
+* [ ] Unauthorized mutation tests
+
+## Realtime
+
+* [ ] Socket authentication
+* [ ] Room access
+* [ ] Event delivery
+* [ ] Reconnection
+* [ ] Presence
+
+## Frontend
+
+* [ ] Component tests
+* [ ] Form tests
+* [ ] Authentication tests
+* [ ] Permission UI tests
+* [ ] Board interaction tests
+* [ ] Card interaction tests
+
+---
+
+# Phase 18 — Docker
+
+## Backend
+
+* [ ] Backend Dockerfile
+* [ ] Production build
+* [ ] Production runtime
+* [ ] Environment configuration
+
+## Frontend
+
+* [ ] Frontend Dockerfile
+* [ ] Production build
+* [ ] Static asset serving
+
+## Database
+
+* [ ] MongoDB container
+* [ ] Persistent volume
+* [ ] Database configuration
+
+## Compose
+
+* [ ] Docker Compose configuration
+* [ ] Frontend service
+* [ ] Backend service
+* [ ] MongoDB service
+* [ ] Network configuration
+* [ ] Environment configuration
+* [ ] Health checks
+
+---
+
+# Phase 19 — Nginx
+
+* [ ] Nginx configuration
+* [ ] Frontend proxy
+* [ ] API proxy
+* [ ] Socket.IO proxy
+* [ ] WebSocket support
+* [ ] Compression
+* [ ] Security headers
+* [ ] Production routing
+* [ ] HTTPS/TLS
+
+---
+
+# Phase 20 — CI/CD
+
+## Continuous Integration
+
+* [ ] GitHub Actions setup
+* [ ] Dependency installation
+* [ ] Type checking
+* [ ] Linting
+* [ ] Formatting check
+* [ ] Unit tests
+* [ ] Integration tests
+* [ ] Build verification
+
+## Docker
+
+* [ ] Backend image build
+* [ ] Frontend image build
+* [ ] Image validation
+* [ ] Container registry
+
+## Deployment
+
+* [ ] Deployment environment
+* [ ] Environment secrets
+* [ ] Deployment workflow
+* [ ] Health verification
+* [ ] Rollback strategy
+
+---
+
+# Phase 21 — Production Readiness
+
+## Security
+
+* [ ] Secure JWT configuration
+* [ ] Password hashing
+* [ ] Input validation
+* [ ] Authorization enforcement
+* [ ] Rate limiting
+* [ ] CORS restrictions
+* [ ] Helmet
+* [ ] Secure cookies where applicable
+* [ ] Secret management
+* [ ] Production error handling
+* [ ] IDOR protection
+* [ ] Socket authorization
+
+## Reliability
+
+* [ ] Graceful shutdown
+* [ ] Database connection handling
+* [ ] Health checks
+* [ ] Error logging
+* [ ] Request logging
+* [ ] Realtime reconnection
+* [ ] Failure handling
+
+## Performance
+
+* [ ] Database indexes
+* [ ] Pagination
+* [ ] Query optimization
+* [ ] API optimization
+* [ ] Frontend caching
+* [ ] Realtime event optimization
+
+---
+
+# Phase 22 — Observability
+
+Initial:
+
+* [ ] Structured logging
+* [ ] Request IDs
+* [ ] Error tracking
+* [ ] Health endpoint
+* [ ] Application metrics
+
+Future:
+
+* [ ] OpenTelemetry
+* [ ] Prometheus
+* [ ] Grafana
+* [ ] Distributed tracing
+
+---
+
+# Definition of Done
+
+A task should not be marked complete merely because the code compiles.
+
+A task is complete when applicable:
 
 ```text
-Push / Pull Request
-        │
-        ▼
-GitHub Actions
-        │
-        ├── Install dependencies
-        ├── Type check
-        ├── Lint
-        ├── Unit tests
-        ├── Integration tests
-        └── Build
-                │
-                ▼
-             Deploy
+Implementation
+     │
+     ├── Validation
+     ├── Authorization
+     ├── API
+     ├── Frontend
+     ├── Tests
+     ├── Error Handling
+     └── Documentation
 ```
+
+Before marking a task complete:
+
+* [ ] Implementation finished
+* [ ] Architecture followed
+* [ ] TypeScript passes
+* [ ] ESLint passes
+* [ ] Tests pass
+* [ ] Validation implemented
+* [ ] Authorization implemented where required
+* [ ] Error handling implemented
+* [ ] Documentation updated
+* [ ] Changes committed
+* [ ] CI checks pass
+
+---
+
+# Feature Completion Criteria
+
+A feature should be considered **Completed** only when its required backend, frontend, validation, authorization, tests, and documentation are implemented.
+
+A feature should be considered **Verified** after it has been tested successfully in the intended environment.
+
+```text
+⬜ Not Started
+      ↓
+🟡 In Progress
+      ↓
+🟢 Completed
+      ↓
+🔵 Verified
+```
+
+---
+
+# Current Implementation Log
+
+| Date       | Phase        | Change                                                 | Status |
+| ---------- | ------------ | ------------------------------------------------------ | ------ |
+| 2026-09-14 | Foundation   | Established production-oriented workspace architecture | 🟢     |
+| 2026-09-14 | Testing      | Added initial web smoke test                           | 🟢     |
+| 2026-09-14 | Architecture | Established feature-based modular monolith             | 🟢     |
+| 2026-09-14 | Architecture | Defined RBAC and resource-level authorization          | 🟢     |
+
+Update this table whenever a major architectural or implementation milestone is completed.
+
+---
+
+# Current Development Focus
+
+The active development focus should remain limited to the current implementation stage.
+
+```text
+Current Focus
+│
+├── Workspace Foundation
+├── API Foundation
+└── Web Foundation
+```
+
+When a phase is completed, update this section to identify the next active phase.
 
 ---
 
@@ -1184,108 +2338,135 @@ GitHub Actions
 
 Security is treated as a first-class architectural concern.
 
-The project includes:
+The application includes:
 
 * JWT authentication
 * Password hashing
+* Request validation
 * RBAC
-* Explicit permissions
 * Resource-level policies
+* Authorization middleware
 * Socket authorization
-* CORS configuration
-* Helmet
+* CORS
+* HTTP security headers
 * Rate limiting
 * Environment-based secrets
-* Input validation
 * Centralized error handling
-
-The backend is the final authority for authorization.
-
-Frontend permission checks exist for user experience, but they must never be treated as a security boundary.
 
 ---
 
-# Development Roadmap
+## Security Boundary
 
-## Phase 1: Foundation
+```text
+Frontend
+   │
+   ▼
+Permission-aware UI
+   │
+   ▼
+Backend
+   │
+   ▼
+Authentication
+   │
+   ▼
+Authorization
+   │
+   ▼
+Resource Policy
+   │
+   ▼
+Database
+```
 
-* [x] Repository initialization
-* [x] Git configuration
-* [x] GitHub connection
-* [x] pnpm workspace
-* [x] Frontend scaffold
-* [x] Backend scaffold
-* [ ] Environment configuration
-* [ ] Backend health check
-* [ ] MongoDB connection
+The frontend can improve UX, but the backend remains the actual security boundary.
 
-## Phase 2: Authentication
+---
 
-* [ ] User model
-* [ ] Signup
-* [ ] Login
-* [ ] Password hashing
-* [ ] JWT generation
-* [ ] JWT verification
-* [ ] Authentication middleware
-* [ ] Authentication tests
+# Scalability
 
-## Phase 3: Authorization
+The initial architecture intentionally remains a modular monolith.
 
-* [ ] Roles
-* [ ] Permissions
-* [ ] Organization policies
-* [ ] Board policies
-* [ ] List policies
-* [ ] Card policies
-* [ ] Comment policies
-* [ ] Member policies
-* [ ] Authorization middleware
-* [ ] Authorization tests
+```text
+One Application
+      +
+Clear Module Boundaries
+      +
+Independent Features
+```
 
-## Phase 4: Organizations
+This provides:
 
-* [ ] Organization creation
-* [ ] Organization management
-* [ ] Member management
-* [ ] Membership roles
+* Simpler deployment
+* Simpler local development
+* Easier debugging
+* Lower operational complexity
+* Clear architectural boundaries
+* Future service-extraction possibilities
 
-## Phase 5: Boards
+---
 
-* [ ] Create board
-* [ ] Update board
-* [ ] Delete board
-* [ ] List boards
-* [ ] Board authorization
+## Future Infrastructure
 
-## Phase 6: Lists
+Potential future components:
 
-* [ ] Create list
-* [ ] Update list
-* [ ] Delete list
-* [ ] Reorder lists
+```text
+Redis
+Object Storage
+Message Queues
+OpenTelemetry
+Prometheus
+Grafana
+```
 
-## Phase 7: Cards
+These should only be introduced when actual requirements justify them.
 
-* [ ] Create card
-* [ ] Update card
-* [ ] Delete card
-* [ ] Move card
-* [ ] Assign members
-* [ ] Labels
-* [ ] Due dates
-* [ ] Attachments
+Redis is intentionally treated as a future scaling component rather than a mandatory part of the initial architecture.
 
-## Phase 8: Collaboration
+---
 
-* [ ] Comments
-* [ ] Activity
-* [ ] Notifications
-* [ ] Presence
-* [ ] Realtime board updates
-* [ ] Realtime card updates
+# Documentation
 
-## Phase 9: Testing
+Architecture documentation lives under:
+
+```text
+docs/
+└── architecture/
+```
+
+Recommended documentation:
+
+```text
+Architecture Overview
+System Design
+Folder Structure
+Authentication
+Authorization
+Database Design
+API Design
+Realtime Architecture
+Testing
+Deployment
+```
+
+Architecture diagrams may be written using Mermaid.
+
+---
+
+# Production Launch Checklist
+
+Before the first production release:
+
+## Application
+
+* [ ] Authentication complete
+* [ ] Authorization complete
+* [ ] Core CRUD complete
+* [ ] Validation complete
+* [ ] Error handling complete
+* [ ] Realtime complete
+
+## Testing
 
 * [ ] Unit tests
 * [ ] Integration tests
@@ -1293,161 +2474,130 @@ Frontend permission checks exist for user experience, but they must never be tre
 * [ ] Realtime tests
 * [ ] Frontend tests
 
-## Phase 10: Infrastructure
+## Infrastructure
 
 * [ ] Docker
-* [ ] Docker Compose
 * [ ] Nginx
-* [ ] Production configuration
-* [ ] GitHub Actions
-* [ ] Deployment
+* [ ] MongoDB
+* [ ] CI/CD
+* [ ] Production environment
+
+## Security
+
+* [ ] Secrets configured
+* [ ] Rate limiting
+* [ ] CORS
+* [ ] Security headers
+* [ ] Resource authorization
+* [ ] Socket authorization
+
+## Reliability
+
+* [ ] Logging
+* [ ] Health checks
+* [ ] Database backups
+* [ ] Error monitoring
+* [ ] Rollback strategy
 
 ---
 
-# Future Scaling
+# Development Philosophy
 
-The initial architecture intentionally remains a modular monolith.
+The project follows several principles.
 
-Future infrastructure can be introduced when actual scaling requirements justify it.
+### Keep Features Together
 
-Potential additions include:
+Related code should live together.
 
-```text
-Redis
-  │
-  ├── Caching
-  ├── Sessions
-  ├── Rate limiting
-  ├── Socket.IO adapter
-  └── Distributed coordination
-```
+### Keep Modules Independent
 
-Other future infrastructure may include:
+Avoid unnecessary coupling between features.
 
-* object storage
-* observability
-* metrics
-* tracing
-* background workers
-* message queues
+### Keep Controllers Thin
 
-These should be introduced based on actual system requirements rather than architectural fashion.
+Business logic belongs in services.
 
-The current architecture specifically treats Redis and additional scaling infrastructure as later-stage additions rather than mandatory components of the initial system.
+### Validate External Input
 
----
+Never trust client input.
 
-# Why a Modular Monolith?
+### Authorize Every Protected Resource
 
-The project deliberately avoids starting with microservices.
+Authentication alone is not enough.
 
-A modular monolith provides:
+### Secure Realtime Connections
 
-* clear feature boundaries
-* simpler deployment
-* simpler local development
-* easier debugging
-* shared TypeScript types
-* simpler transactions
-* lower infrastructure complexity
-* a path toward future service extraction
+Socket connections must be authenticated and authorized.
 
-The important distinction is:
+### Test Business Rules
 
-```text
-Monolith
-≠
-Unstructured code
-```
+Especially authorization rules.
 
-This project is a **structured modular monolith**.
+### Prefer Simplicity
 
-Each domain has clear boundaries while the application remains deployable as a single backend.
+Use the simplest architecture that satisfies the current requirements.
+
+### Scale When Necessary
+
+Do not introduce infrastructure simply because production architecture diagrams look lonely without more boxes.
 
 ---
 
-# Design Philosophy
+# Contributing
 
-The project follows these principles:
+Before submitting changes:
 
-### Feature ownership
-
-Each feature owns its:
-
-* routes
-* controllers
-* services
-* models
-* validation
-* types
-* realtime behavior
-
-### Explicit authorization
-
-Authorization is represented explicitly through:
-
-```text
-Roles
-Permissions
-Policies
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
-### Backend security
+For a new feature:
 
-Security decisions are enforced on the backend.
-
-### Realtime security
-
-Socket connections and room membership are also authorized.
-
-### Testability
-
-Business logic is separated from transport and persistence concerns so it can be tested independently.
-
-### Incremental complexity
-
-Infrastructure is introduced when it solves a real problem.
-
----
-
-# Current Repository
-
-Repository:
-
-`github.com/harshitd99/trello`
-
-Primary branch:
-
-```text
-main
-```
-
-Remote:
-
-```text
-git@github.com:harshitd99/trello.git
-```
-
-The local repository is configured to track:
-
-```text
-origin/main
-```
+1. Create a feature branch.
+2. Implement the feature within its appropriate module.
+3. Add validation.
+4. Add authorization where required.
+5. Add tests.
+6. Update documentation when required.
+7. Run quality checks.
+8. Commit the changes.
+9. Push the branch.
+10. Create a pull request.
 
 ---
 
 # License
 
-This project is currently intended as a learning and engineering portfolio project.
+This project is currently being developed as a software engineering and product-development project.
 
-Add the final license here once the project's licensing decision has been made.
+The final project license will be added once the repository license is finalized.
 
 ---
 
-# Author
+# Project Summary
 
-**Harshit Dubey**
+```text
+TRELLO
+│
+├── React + TypeScript
+├── Vite
+├── Express + TypeScript
+├── MongoDB + Mongoose
+├── JWT Authentication
+├── RBAC + Resource Policies
+├── REST API
+├── Socket.IO
+├── Feature-Based Modular Monolith
+├── Shared TypeScript Packages
+├── Automated Testing
+├── Docker
+├── Nginx
+└── GitHub Actions
+```
 
-GitHub:
+The objective is to build more than a basic board-and-card CRUD application.
 
-`github.com/harshitd99`
+The objective is to build a **maintainable, secure, testable, real-time full-stack product using production-oriented software engineering practices**.
