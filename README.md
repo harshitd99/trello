@@ -70,7 +70,7 @@ Use the implementation tracker as the authoritative progress record:
 * **Planned** means it is part of the target design but has not yet been implemented.
 * **Pending verification** means implementation exists, but an important runtime or integration condition has not yet been demonstrated.
 
-The current milestone report records Phases 0–5 as implemented at the code and automated-test level (with live MongoDB repository/runtime verification and live browser-to-API integration verification pending against a running MongoDB instance, and domain CRUD modules wired to the authorization layer starting in Phase 6). Phase 6 (Organizations) is the next implementation stage.
+The current milestone report records Phases 0–5 as implemented, with backend authentication (Phase 3) and authorization (Phase 5) verified against a live running API and `mongo:8` instance (live browser-to-API integration verification for Phase 4 and domain CRUD module wiring starting in Phase 6 remain pending). Phase 6 (Organizations) is the next implementation stage.
 
 ---
 
@@ -962,7 +962,7 @@ Controller
 * **Session Restoration (`AuthProvider`):** On application load, `AuthProvider` calls `POST /api/v1/auth/refresh` followed by `GET /api/v1/auth/me` while route guards (`ProtectedRoute` / `PublicRoute`) display a loading indicator before making redirect decisions.
 * **Logout:** Calling `logout()` invokes `POST /api/v1/auth/logout`, clears `tokenStore`, resets `AuthProvider` state, clears the TanStack Query cache, and redirects to `/login` even if the server session was already expired.
 
-**Verification boundary:** Workspace formatting, linting, build, type-checking, and automated tests have passed according to the latest implementation report. The API tests use in-memory repositories for request/service behavior, while Mongoose schema/index/transform behavior is tested separately. A live MongoDB instance was not available during that run, so actual MongoDB persistence, repository-level operations, TTL expiry, and concurrent refresh-token rotation/reuse behavior are not yet verified end to end. Do not describe these runtime behaviors as database-verified until those checks pass.
+**Verification boundary:** Workspace formatting, linting, build, type-checking, and automated tests have passed, and backend authentication flows (`register`, `login`, `me`, sequential & concurrent `refresh` rotation, `reuse_detected` family revocation, `logout`, disabled-user enforcement, unique email/username indexes, and 45s live MongoDB TTL document expiration) have been verified end-to-end against a running `apps/api` server and `mongo:8`. Live browser-to-API/MongoDB acceptance checks for the Phase 4 frontend remain pending.
 
 ---
 
@@ -1692,9 +1692,9 @@ The implementation tracker is the **source of truth for project progress**.
 | Shared Packages         | 🟢 Completed (phase-level report)           |
 | API Foundation          | 🟢 Completed (phase-level report)           |
 | Web Foundation          | 🟢 Completed (Phase 4 foundation; SocketProvider deferred to Phase 15) |
-| Backend Authentication  | 🟡 Implemented; live MongoDB verification pending |
+| Backend Authentication  | 🔵 Verified (live API + MongoDB 8 verified) |
 | Frontend Authentication | 🟡 Implemented; live browser-to-API/MongoDB verification pending |
-| Authorization           | 🟢 Completed (roles, permissions, policies, service, middleware & automated tests; domain route/DB wiring in Phases 6–11) |
+| Authorization           | 🔵 Verified (live HTTP + MongoDB 8 verified; domain route/DB wiring in Phases 6–11) |
 | Organizations           | ⬜ Not Started                              |
 | Members                 | ⬜ Not Started                              |
 | Boards                  | ⬜ Not Started                              |
@@ -1809,7 +1809,7 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 3 — Backend Authentication
 
-> **Status:** Backend authentication implementation and automated checks are complete according to the latest implementation report. Live MongoDB repository/integration verification remains outstanding. This phase covers backend authentication only; frontend authentication is part of Phase 4.
+> **Status:** Backend authentication implementation, automated checks, and live API + `mongo:8` runtime verification (indexes, TTL deletion, atomic concurrent refresh rotation, reuse detection, and logout invalidation) are complete. This phase covers backend authentication only; frontend browser-to-API acceptance checks remain part of Phase 4.
 
 ## User and Authentication Modules
 
@@ -1857,16 +1857,16 @@ The implementation tracker is the **source of truth for project progress**.
 * [x] `pnpm typecheck`
 * [x] `pnpm test`
 
-## Runtime Verification Still Required
+## Runtime Verification Completed (Live API + MongoDB 8)
 
-* [ ] Run repository tests against a live MongoDB instance
-* [ ] Verify actual persistence and unique indexes in MongoDB
-* [ ] Verify TTL expiration behavior using MongoDB
-* [ ] Verify atomic refresh-token rotation under concurrent requests
-* [ ] Verify reuse detection and token-family revocation against MongoDB
-* [ ] Verify logout invalidation against MongoDB
+* [x] Run repository tests against a live MongoDB instance
+* [x] Verify actual persistence and unique indexes in MongoDB
+* [x] Verify TTL expiration behavior using MongoDB
+* [x] Verify atomic refresh-token rotation under concurrent requests
+* [x] Verify reuse detection and token-family revocation against MongoDB
+* [x] Verify logout invalidation against MongoDB
 
-> The latest reported test totals are: `@trello/config` — 7 passed; `@trello/validation` — 18 passed; `@trello/api` — 50 passed; `@trello/web` — 1 smoke test passed. The current automated suite uses in-memory repositories for API request/service behavior, with Mongoose schema/index/transform tests separately. A successful in-memory test run is not equivalent to live database integration testing.
+> The latest automated test totals are: `@trello/config` — 7 passed; `@trello/validation` — 18 passed; `@trello/api` — 72 passed; `@trello/web` — 21 passed. Live verification was also executed against `apps/api` (`startServer`) and `mongo:8` (`trello-mongo`), including real MongoDB unique index enforcement, 45-second TTL deletion, concurrent refresh race protection, and Phase 5 authorization policies backed by MongoDB lookup adapters.
 
 ---
 
@@ -2541,6 +2541,7 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Phase 4      | Implemented frontend foundation, routing, API client, auth UI, and tests | 🟢 |
 | 2026-12-04 | Verification | Recorded live browser-to-API/MongoDB auth acceptance checks as pending | 🟡 |
 | 2026-12-04 | Phase 5      | Implemented RBAC roles, permissions, resource policies, authorization service, middleware, and tests | 🟢 |
+| 2026-12-04 | Verification | Verified backend authentication, MongoDB indexes/TTL/concurrency, and Phase 5 authorization against live HTTP API + MongoDB 8 | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2548,16 +2549,19 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Phase 5 authorization (roles, permission matrices, resource-level policies, `AuthorizationService`, service-level context enforcement, Express middleware, and automated tests) is implemented. The next implementation stage is Phase 6 (Organizations), alongside live MongoDB runtime verification for the Phase 3–4 authentication flow.
+Backend authentication (Phase 3) and authorization (Phase 5) are verified against a live running API and `mongo:8`. The next implementation stage is Phase 6 (Organizations), alongside live browser-to-API/MongoDB acceptance checks for the Phase 4 frontend.
 
 ```text
 Current Focus
 │
-├── Phase 3–4 — Authentication
-│   └── Implemented; live MongoDB & browser-to-API verification remains
+├── Phase 3 — Backend Authentication
+│   └── Verified against live API + MongoDB 8
+│
+├── Phase 4 — Frontend Foundation & Authentication Integration
+│   └── Implemented; live browser-to-API/MongoDB acceptance checks remain
 │
 ├── Phase 5 — Authorization
-│   └── Implemented with unit, policy, service, and HTTP middleware tests
+│   └── Verified against live HTTP API + MongoDB 8 (domain CRUD wiring in Phases 6–11)
 │
 └── Phase 6 — Organizations
     └── Next planned implementation phase
