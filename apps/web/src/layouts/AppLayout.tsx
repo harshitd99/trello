@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { Button } from '../components';
 import { useAuth } from '../features/auth/hooks/useAuth';
+import { OrganizationProvider, OrganizationSwitcher } from '../features/organizations';
 
 export function AppLayout() {
   const { user, logout } = useAuth();
@@ -23,40 +24,45 @@ export function AppLayout() {
   };
 
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <div className="app-header__inner">
-          <Link to="/dashboard" className="app-header__brand">
-            <span className="app-header__logo" aria-hidden="true">
-              T
-            </span>
-            <span>Trello</span>
-          </Link>
+    <OrganizationProvider>
+      <div className="app-shell">
+        <header className="app-header">
+          <div className="app-header__inner">
+            <div className="app-header__left">
+              <Link to="/dashboard" className="app-header__brand">
+                <span className="app-header__logo" aria-hidden="true">
+                  T
+                </span>
+                <span>Trello</span>
+              </Link>
+              <OrganizationSwitcher />
+            </div>
 
-          <div className="app-header__actions">
-            {user ? (
-              <div className="app-header__user">
-                <p className="app-header__user-name">{user.name}</p>
-                <p className="app-header__user-email">{user.email}</p>
-              </div>
-            ) : null}
+            <div className="app-header__actions">
+              {user ? (
+                <div className="app-header__user">
+                  <p className="app-header__user-name">{user.name}</p>
+                  <p className="app-header__user-email">{user.email}</p>
+                </div>
+              ) : null}
 
-            <Button
-              variant="secondary"
-              size="sm"
-              isLoading={isLoggingOut}
-              loadingText="Signing out..."
-              onClick={() => void handleLogout()}
-            >
-              Sign out
-            </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                isLoading={isLoggingOut}
+                loadingText="Signing out..."
+                onClick={() => void handleLogout()}
+              >
+                Sign out
+              </Button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main className="app-content">
-        <Outlet />
-      </main>
-    </div>
+        <main className="app-content">
+          <Outlet />
+        </main>
+      </div>
+    </OrganizationProvider>
   );
 }

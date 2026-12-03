@@ -1,8 +1,15 @@
 import type { Express } from 'express';
 import type { Logger } from 'pino';
+import { AuthorizationService } from '../authorization/index.js';
 import { initializeConfig, type AppConfig } from '../config/index.js';
 import type { RateLimitMiddlewareOptions } from '../middleware/index.js';
 import { createAuthModule, type AuthModuleOptions } from '../modules/auth/index.js';
+import {
+  createOrganizationModule,
+  MongooseOrganizationMembershipRepository,
+  MongooseOrganizationRepository,
+  type OrganizationModuleOptions,
+} from '../modules/organizations/index.js';
 import { createHealthRouter } from './health.routes.js';
 
 export {
@@ -18,6 +25,8 @@ export interface RegisterRoutesOptions {
   checkDatabaseReadiness?: () => Promise<boolean>;
   auth?: AuthModuleOptions;
   authRateLimit?: RateLimitMiddlewareOptions;
+  organizations?: OrganizationModuleOptions;
+  authorizationService?: AuthorizationService;
 }
 
 /**
@@ -35,7 +44,34 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     ...options.auth,
   });
 
+  const organizationRepository =
+    options.organizations?.organizationRepository ??
+    new MongooseOrganizationRepository({ logger: options.logger });
+
+  const organizationMembershipRepository =
+    options.organizations?.organizationMembershipRepository ??
+    new MongooseOrganizationMembershipRepository();
+
+  const authorizationService =
+    options.authorizationService ??
+    options.organizations?.authorizationService ??
+    new AuthorizationService({
+      organizationRepository,
+      organizationMembershipRepository,
+      logger: options.logger,
+    });
+
+  const organizationModule = createOrganizationModule({
+    ...options.organizations,
+    authenticate: authModule.authenticate,
+    organizationRepository,
+    organizationMembershipRepository,
+    authorizationService,
+    logger: options.logger,
+  });
+
   app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/auth', authModule.router);
+  app.use('/api/v1/organizations', organizationModule.router);
 }

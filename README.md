@@ -70,7 +70,7 @@ Use the implementation tracker as the authoritative progress record:
 * **Planned** means it is part of the target design but has not yet been implemented.
 * **Pending verification** means implementation exists, but an important runtime or integration condition has not yet been demonstrated.
 
-The current milestone report records Phases 0–5 as implemented, with backend authentication (Phase 3) and authorization (Phase 5) verified against a live running API and `mongo:8` instance (live browser-to-API integration verification for Phase 4 and domain CRUD module wiring starting in Phase 6 remain pending). Phase 6 (Organizations) is the next implementation stage.
+The current milestone report records Phases 0–6 as implemented, with backend authentication (Phase 3), authorization (Phase 5), and backend organizations (Phase 6) verified against a live running API/persistence layer and `mongo:8` (live browser-to-API acceptance verification for Phases 4 and 6, plus domain CRUD wiring for Phases 7–11 remain pending). Phase 7 (Members) is the next implementation stage.
 
 ---
 
@@ -1083,7 +1083,17 @@ Resource Authorization
 
 # Data Model
 
-This is the target domain model. The currently implemented persistence models are the user and refresh-token models used by authentication; the remaining domain entities are planned.
+This is the target domain model. The currently implemented persistence models are `User`, `RefreshToken`, `Organization`, and `OrganizationMembership`; the remaining domain entities (board, board membership, list, card, comment, label, notification, activity) are planned for Phases 7–14.
+
+### Organization Consistency & Transaction Strategy
+
+* **Replica Set / Sharded (`mongos`) Deployments:** `createWithOwner` (`Organization` + owner `OrganizationMembership`) and `deleteByIdCascade` (`Organization` + `OrganizationMembership` records) execute inside MongoDB multi-document ACID transactions (`session.withTransaction`).
+* **Standalone MongoDB Fallback (e.g. single-node `mongo:8`):** Multi-document transactions are not supported on standalone `mongod` servers. When MongoDB rejects transactions as unsupported topology operations, `MongooseOrganizationRepository` falls back to explicit ordered compensating actions:
+  * **Create:** Creates `Organization` first, then creates the owner `OrganizationMembership`; if membership creation fails, executes a compensating `OrganizationModel.deleteOne` rollback and logs/surfaces a sanitized `500` error if rollback itself fails.
+  * **Delete:** Deletes `Organization` first, then deletes `OrganizationMembership` records (`deleteMany`); if membership cleanup fails, Phase 5 policies still deny access to any orphaned memberships because the parent `Organization` no longer exists, and the partial failure is logged and surfaced as a sanitized `500` error.
+  * **Guarantee boundary:** Compensating operations on standalone MongoDB are **not** fully ACID-atomic; full multi-document atomicity requires a MongoDB replica set.
+* **Slug Uniqueness:** The `{ slug: 1 }` unique index on `Organization` is the authoritative constraint under concurrent requests. Explicit `slug` collisions return `409 Conflict` (`DUPLICATE_SLUG`); omitted slugs derive from `name` and retry boundedly with a random hex suffix only on auto-generated collisions.
+* **Deletion Boundary:** Phase 6 deletes only `Organization` and `OrganizationMembership` documents (no speculative cascades for unimplemented Phases 8–11 resources). When future resources reference `organizationId`, Phase 5 policies enforce deny-by-default `403` when the parent organization or membership is missing.
 
 ```text
 User
@@ -1119,7 +1129,7 @@ Activity
 
 # API Structure
 
-The API uses versioned REST endpoints. The authentication routes below are implemented. The remaining endpoint groups are the planned API surface and will be added with their corresponding feature modules.
+The API uses versioned REST endpoints. The authentication and organization routes below are implemented. The remaining endpoint groups are the planned API surface and will be added with their corresponding feature modules.
 
 Base:
 
@@ -1137,14 +1147,14 @@ POST   /api/v1/auth/logout     Revoke refresh session and clear refresh cookie
 GET    /api/v1/auth/me         Return authenticated { user } (requires Bearer access token)
 ```
 
-## Planned: Organizations
+## Organizations
 
 ```text
-GET    /organizations
-POST   /organizations
-GET    /organizations/:organizationId
-PATCH  /organizations/:organizationId
-DELETE /organizations/:organizationId
+GET    /api/v1/organizations                    List organizations where authenticated user is a member (paginated + search)
+POST   /api/v1/organizations                    Create organization and owner membership
+GET    /api/v1/organizations/:organizationId    Get organization (requires organization:read)
+PATCH  /api/v1/organizations/:organizationId    Update organization (requires organization:update)
+DELETE /api/v1/organizations/:organizationId    Delete organization and memberships (requires organization:delete)
 ```
 
 ## Planned: Members
@@ -1695,7 +1705,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Backend Authentication  | 🔵 Verified (live API + MongoDB 8 verified) |
 | Frontend Authentication | 🟡 Implemented; live browser-to-API/MongoDB verification pending |
 | Authorization           | 🔵 Verified (live HTTP + MongoDB 8 verified; domain route/DB wiring in Phases 6–11) |
-| Organizations           | ⬜ Not Started                              |
+| Organizations           | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Members                 | ⬜ Not Started                              |
 | Boards                  | ⬜ Not Started                              |
 | Lists                   | ⬜ Not Started                              |
@@ -1774,7 +1784,7 @@ The implementation tracker is the **source of truth for project progress**.
 * [x] Create validation package
 * [x] Shared Zod schema infrastructure
 * [x] Authentication schemas
-* [ ] Organization schemas (planned with Phase 6)
+* [x] Organization schemas (wired and tested in Phase 6)
 * [ ] Board schemas (planned with Phase 8)
 * [ ] List schemas (planned with Phase 9)
 * [ ] Card schemas (planned with Phase 10)
@@ -1973,30 +1983,32 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 6 — Organizations
 
+> **Status:** Backend organization CRUD, Mongoose models/indexes, transaction + standalone compensating consistency, Phase 5 `AuthorizationService` & middleware integration, automated unit/API tests, live MongoDB 8 integration tests, and frontend organization list/create/select/settings UI & Vitest tests are implemented. Live browser-to-API acceptance verification remains pending.
+
 ## Backend
 
-* [ ] Organization model
-* [ ] Create organization
-* [ ] List organizations
-* [ ] Get organization
-* [ ] Update organization
-* [ ] Delete organization
-* [ ] Organization validation
-* [ ] Organization authorization
+* [x] Organization model
+* [x] Create organization
+* [x] List organizations
+* [x] Get organization
+* [x] Update organization
+* [x] Delete organization
+* [x] Organization validation
+* [x] Organization authorization
 
 ## Frontend
 
-* [ ] Organization list
-* [ ] Organization creation
-* [ ] Organization dashboard
-* [ ] Organization settings
-* [ ] Organization switching
+* [x] Organization list
+* [x] Organization creation
+* [x] Organization dashboard
+* [x] Organization settings
+* [x] Organization switching
 
 ## Tests
 
-* [ ] Organization CRUD
-* [ ] Organization validation
-* [ ] Organization authorization
+* [x] Organization CRUD
+* [x] Organization validation
+* [x] Organization authorization
 
 ---
 
@@ -2542,6 +2554,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Recorded live browser-to-API/MongoDB auth acceptance checks as pending | 🟡 |
 | 2026-12-04 | Phase 5      | Implemented RBAC roles, permissions, resource policies, authorization service, middleware, and tests | 🟢 |
 | 2026-12-04 | Verification | Verified backend authentication, MongoDB indexes/TTL/concurrency, and Phase 5 authorization against live HTTP API + MongoDB 8 | 🔵 |
+| 2026-12-04 | Phase 6      | Implemented Organizations vertical feature (Mongoose models/repos, transaction + compensating fallback, Phase 5 authz wiring, frontend UI, and tests) | 🟢 |
+| 2026-12-04 | Verification | Verified Organizations CRUD, concurrent slug uniqueness, isolation, and cleanup against live MongoDB 8 | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2549,7 +2563,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Backend authentication (Phase 3) and authorization (Phase 5) are verified against a live running API and `mongo:8`. The next implementation stage is Phase 6 (Organizations), alongside live browser-to-API/MongoDB acceptance checks for the Phase 4 frontend.
+Backend authentication (Phase 3), authorization (Phase 5), and backend organizations (Phase 6) are verified against a live `mongo:8` instance. The next implementation stage is Phase 7 (Members), alongside live browser-to-API/MongoDB acceptance checks for the Phases 4 and 6 frontend.
 
 ```text
 Current Focus
@@ -2561,9 +2575,12 @@ Current Focus
 │   └── Implemented; live browser-to-API/MongoDB acceptance checks remain
 │
 ├── Phase 5 — Authorization
-│   └── Verified against live HTTP API + MongoDB 8 (domain CRUD wiring in Phases 6–11)
+│   └── Verified against live HTTP API + MongoDB 8 (Organizations wired in Phase 6; Phases 7–11 pending)
 │
-└── Phase 6 — Organizations
+├── Phase 6 — Organizations
+│   └── Backend + live MongoDB 8 verified; frontend implemented (live browser E2E pending)
+│
+└── Phase 7 — Members
     └── Next planned implementation phase
 ```
 
@@ -2591,12 +2608,13 @@ The security design covers the following controls. Current implementation status
 * RBAC for organization and board roles
 * Resource-level policies, `AuthorizationService`, service-level context verification, and authorization middleware
 * Membership/ownership enforcement, privilege-escalation protection, and IDOR tests
+* Organization CRUD routes and MongoDB repository wiring with cross-organization isolation
 
 **Planned, not yet implemented:**
 
-* Concrete organization/member/board/list/card/comment route & MongoDB repository wiring (Phases 6–11)
+* Concrete member/board/list/card/comment route & MongoDB repository wiring (Phases 7–11)
 * Socket authentication and authorization
-* Permission-aware frontend behavior
+* Full permission-aware frontend workflows across upcoming domain modules
 
 ---
 

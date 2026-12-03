@@ -1,6 +1,7 @@
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
+import type { AuthorizationService } from './authorization/index.js';
 import { createLogger, initializeConfig, type AppConfig } from './config/index.js';
 import {
   createCorsMiddleware,
@@ -12,6 +13,7 @@ import {
   type RateLimitMiddlewareOptions,
 } from './middleware/index.js';
 import type { AuthModuleOptions } from './modules/auth/index.js';
+import type { OrganizationModuleOptions } from './modules/organizations/index.js';
 import { registerRoutes } from './routes/index.js';
 
 export interface CreateAppOptions {
@@ -21,6 +23,8 @@ export interface CreateAppOptions {
   rateLimit?: RateLimitMiddlewareOptions;
   authRateLimit?: RateLimitMiddlewareOptions;
   auth?: AuthModuleOptions;
+  organizations?: OrganizationModuleOptions;
+  authorizationService?: AuthorizationService;
   trustProxy?: boolean | number | string;
 }
 
@@ -49,6 +53,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
     checkDatabaseReadiness: options.checkDatabaseReadiness,
     auth: options.auth,
     authRateLimit: options.authRateLimit,
+    organizations: options.organizations,
+    authorizationService: options.authorizationService,
   });
 
   app.use(notFoundMiddleware);

@@ -187,3 +187,12 @@ export async function checkDatabaseReadiness(client: DatabaseClient = mongoose):
     return false;
   }
 }
+
+export {
+  isTransactionUnsupportedError,
+  runWithOptionalTransaction,
+  type RunWithOptionalTransactionOptions,
+  type TransactionExecutionMode,
+  type TransactionExecutionResult,
+  type TransactionSessionClient,
+} from './transaction.js';

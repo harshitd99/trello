@@ -1,7 +1,17 @@
+import { useState } from 'react';
+import { Alert, Button } from '../../components';
 import { useAuth } from '../../features/auth';
+import {
+  CreateOrganizationForm,
+  OrganizationList,
+  OrganizationWorkspaceCard,
+  useOrganizations,
+} from '../../features/organizations';
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const { staleSelectionNotice, dismissStaleSelectionNotice } = useOrganizations();
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   if (!user) {
     return null;
@@ -15,8 +25,8 @@ export function DashboardPage() {
           Welcome, {user.name}
         </h1>
         <p className="dashboard-hero__subtitle">
-          Your session is active and authenticated. Workspace modules such as organizations, boards,
-          and lists will appear here in upcoming phases.
+          Select an organization below or create a new workspace to organize boards, team members,
+          and collaborative workflows.
         </p>
 
         <dl className="account-details">
@@ -38,6 +48,51 @@ export function DashboardPage() {
           </div>
         </dl>
       </section>
+
+      {staleSelectionNotice ? (
+        <div className="org-notice">
+          <Alert variant="info">{staleSelectionNotice}</Alert>
+          <Button variant="ghost" size="sm" onClick={dismissStaleSelectionNotice}>
+            Dismiss
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="org-workspace">
+        <section className="surface-card org-sidebar" aria-labelledby="organizations-heading">
+          <div className="org-sidebar__header">
+            <div>
+              <h2 id="organizations-heading" className="section-heading">
+                Organizations
+              </h2>
+              <p className="section-subtitle">Workspaces you belong to</p>
+            </div>
+
+            <Button
+              size="sm"
+              variant={showCreateForm ? 'secondary' : 'primary'}
+              onClick={() => setShowCreateForm((prev) => !prev)}
+            >
+              {showCreateForm ? 'Close' : 'New organization'}
+            </Button>
+          </div>
+
+          {showCreateForm ? (
+            <div className="org-sidebar__create">
+              <CreateOrganizationForm
+                onCreated={() => setShowCreateForm(false)}
+                onCancel={() => setShowCreateForm(false)}
+              />
+            </div>
+          ) : null}
+
+          <OrganizationList
+            onRequestCreate={showCreateForm ? undefined : () => setShowCreateForm(true)}
+          />
+        </section>
+
+        <OrganizationWorkspaceCard />
+      </div>
     </div>
   );
 }
