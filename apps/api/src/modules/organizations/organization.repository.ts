@@ -6,7 +6,6 @@ import type {
   OrganizationRole,
   OrganizationSummary,
   PaginatedResult,
-  PaginationMeta,
 } from '@trello/types';
 import type { ListOrganizationsQuery } from '@trello/validation';
 import type { OrganizationLookupRepository } from '../../authorization/types.js';
@@ -16,7 +15,7 @@ import {
   type TransactionExecutionMode,
   type TransactionSessionClient,
 } from '../../database/index.js';
-import { AppError } from '../../utils/errors.js';
+import { AppError, buildPaginationMeta } from '../../utils/index.js';
 import {
   mapOrganizationMembershipDuplicateKeyError,
   OrganizationMembershipModel,
@@ -80,18 +79,6 @@ export interface MongooseOrganizationRepositoryOptions {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function buildPaginationMeta(page: number, limit: number, total: number): PaginationMeta {
-  const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
-  return {
-    page,
-    limit,
-    total,
-    totalPages,
-    hasNextPage: totalPages > 0 && page < totalPages,
-    hasPreviousPage: totalPages > 0 && page > 1,
-  };
 }
 
 function mapCreateError(error: unknown): Error {

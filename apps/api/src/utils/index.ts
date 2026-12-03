@@ -6,3 +6,4 @@ export {
   normalizeError,
   type AppErrorOptions,
 } from './errors.js';
+export { buildPaginationMeta } from './pagination.js';

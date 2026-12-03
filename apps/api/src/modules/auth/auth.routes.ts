@@ -41,6 +41,7 @@ export interface AuthRouterBundle {
   router: Router;
   authService: AuthService;
   authenticate: ReturnType<typeof createAuthenticateMiddleware>;
+  userRepository: UserRepository;
 }
 
 /**
@@ -99,6 +100,7 @@ export function createAuthModule(options: CreateAuthRouterOptions): AuthRouterBu
     router,
     authService,
     authenticate,
+    userRepository,
   };
 }
 

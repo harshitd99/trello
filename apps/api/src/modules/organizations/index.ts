@@ -2,14 +2,21 @@ export {
   mapOrganizationMembershipDuplicateKeyError,
   OrganizationMembershipModel,
   organizationMembershipSchema,
+  toOrganizationMemberDto,
   toOrganizationMembership,
+  type OrganizationMemberPopulatedLeanDocument,
   type OrganizationMembershipDocument,
   type OrganizationMembershipLeanDocument,
   type OrganizationMembershipSchemaFields,
+  type PopulatedOrganizationMemberUser,
 } from './organization-membership.model.js';
 export {
   MongooseOrganizationMembershipRepository,
+  type AddOrganizationMemberRecordInput,
+  type AssignableOrganizationRole,
   type OrganizationMembershipRepository,
+  type RemoveOrganizationMemberRecordInput,
+  type UpdateOrganizationMemberRoleRecordInput,
 } from './organization-membership.repository.js';
 export { OrganizationController } from './organization.controller.js';
 export {

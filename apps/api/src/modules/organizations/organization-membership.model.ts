@@ -1,6 +1,7 @@
 import mongoose, { Schema, type HydratedDocument, type Model, type Types } from 'mongoose';
 import {
   ORGANIZATION_ROLES,
+  type OrganizationMemberDto,
   type OrganizationMembership,
   type OrganizationRole,
 } from '@trello/types';
@@ -21,6 +22,22 @@ export interface OrganizationMembershipLeanDocument {
   _id: Types.ObjectId | string;
   organizationId: Types.ObjectId | string;
   userId: Types.ObjectId | string;
+  role: OrganizationRole;
+  createdAt: Date | string;
+  updatedAt: Date | string;
+}
+
+export interface PopulatedOrganizationMemberUser {
+  _id: Types.ObjectId | string;
+  username: string;
+  email: string;
+  name: string;
+}
+
+export interface OrganizationMemberPopulatedLeanDocument {
+  _id: Types.ObjectId | string;
+  organizationId: Types.ObjectId | string;
+  userId: PopulatedOrganizationMemberUser | null;
   role: OrganizationRole;
   createdAt: Date | string;
   updatedAt: Date | string;
@@ -75,6 +92,7 @@ export const organizationMembershipSchema = new Schema<OrganizationMembershipSch
 organizationMembershipSchema.index({ organizationId: 1, userId: 1 }, { unique: true });
 organizationMembershipSchema.index({ userId: 1, organizationId: 1 });
 organizationMembershipSchema.index({ organizationId: 1, role: 1 });
+organizationMembershipSchema.index({ organizationId: 1, createdAt: 1, _id: 1 });
 
 export function toOrganizationMembership(
   doc: OrganizationMembershipLeanDocument | OrganizationMembershipDocument,
@@ -91,6 +109,40 @@ export function toOrganizationMembership(
     role: doc.role,
     createdAt,
     updatedAt,
+  };
+}
+
+/**
+ * Maps a populated OrganizationMembership document to a sanitized OrganizationMemberDto.
+ * Returns null if the referenced user record is missing.
+ */
+export function toOrganizationMemberDto(
+  doc: OrganizationMemberPopulatedLeanDocument,
+): OrganizationMemberDto | null {
+  if (!doc.userId || typeof doc.userId !== 'object' || !('_id' in doc.userId)) {
+    return null;
+  }
+
+  const user = doc.userId;
+  const userId = String(user._id);
+  const createdAt =
+    doc.createdAt instanceof Date ? doc.createdAt.toISOString() : String(doc.createdAt);
+  const updatedAt =
+    doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : String(doc.updatedAt);
+
+  return {
+    id: String(doc._id),
+    organizationId: String(doc.organizationId),
+    userId,
+    role: doc.role,
+    createdAt,
+    updatedAt,
+    user: {
+      id: userId,
+      username: user.username,
+      email: user.email,
+      name: user.name,
+    },
   };
 }
 

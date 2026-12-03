@@ -9,6 +9,7 @@ import {
   buildSuffixedSlug,
   mapOrganizationDuplicateKeyError,
   mapOrganizationMembershipDuplicateKeyError,
+  MongooseOrganizationMembershipRepository,
   MongooseOrganizationRepository,
   normalizeOrganizationSlug,
   OrganizationMembershipModel,
@@ -16,6 +17,7 @@ import {
   OrganizationModel,
   organizationSchema,
   slugifyOrganizationName,
+  toOrganizationMemberDto,
   toOrganizationMembership,
   toPublicOrganization,
 } from '../src/modules/organizations/index.js';
@@ -70,6 +72,10 @@ describe('Organization models, indexes, and MongoDB consistency helpers', () => 
       expect.any(Object),
     ]);
     expect(membershipIndexes).toContainEqual([{ organizationId: 1, role: 1 }, expect.any(Object)]);
+    expect(membershipIndexes).toContainEqual([
+      { organizationId: 1, createdAt: 1, _id: 1 },
+      expect.any(Object),
+    ]);
   });
 
   it('serializes Organization and OrganizationMembership cleanly without Mongoose internals', () => {
@@ -293,5 +299,90 @@ describe('Organization models, indexes, and MongoDB consistency helpers', () => 
       code: 'INTERNAL_ERROR',
       message: 'Failed to complete organization deletion cleanly',
     } satisfies Partial<AppError>);
+  });
+
+  it('serializes populated OrganizationMemberDto safely and enforces MongooseOrganizationMembershipRepository guards', async () => {
+    const now = new Date('2026-12-04T00:00:00.000Z');
+    const orgId = new mongoose.Types.ObjectId('507f1f77bcf86cd799439011');
+    const userId = new mongoose.Types.ObjectId('507f1f77bcf86cd799439012');
+    const memberId = new mongoose.Types.ObjectId('507f1f77bcf86cd799439013');
+
+    expect(
+      toOrganizationMemberDto({
+        _id: memberId,
+        organizationId: orgId,
+        userId: {
+          _id: userId,
+          username: 'alice',
+          email: 'alice@example.com',
+          name: 'Alice',
+        },
+        role: 'admin',
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ).toEqual({
+      id: '507f1f77bcf86cd799439013',
+      organizationId: '507f1f77bcf86cd799439011',
+      userId: '507f1f77bcf86cd799439012',
+      role: 'admin',
+      createdAt: '2026-12-04T00:00:00.000Z',
+      updatedAt: '2026-12-04T00:00:00.000Z',
+      user: {
+        id: '507f1f77bcf86cd799439012',
+        username: 'alice',
+        email: 'alice@example.com',
+        name: 'Alice',
+      },
+    });
+
+    expect(
+      toOrganizationMemberDto({
+        _id: memberId,
+        organizationId: orgId,
+        userId: null,
+        role: 'member',
+        createdAt: now,
+        updatedAt: now,
+      }),
+    ).toBeNull();
+
+    const memberRepo = new MongooseOrganizationMembershipRepository();
+    await expect(
+      memberRepo.addMember({
+        organizationId: String(orgId),
+        userId: String(userId),
+        role: 'owner' as never,
+      }),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+
+    await expect(
+      memberRepo.updateMemberRole({
+        organizationId: String(orgId),
+        memberId: String(memberId),
+        role: 'owner' as never,
+        allowedCurrentRoles: ['member'],
+        excludedUserIds: [],
+      }),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+
+    expect(
+      await memberRepo.updateMemberRole({
+        organizationId: String(orgId),
+        memberId: String(memberId),
+        role: 'member',
+        allowedCurrentRoles: ['owner'],
+        excludedUserIds: [],
+      }),
+    ).toBeNull();
+
+    expect(
+      await memberRepo.removeMember({
+        organizationId: String(orgId),
+        memberId: String(memberId),
+        allowedCurrentRoles: ['owner'],
+        excludedUserIds: [],
+      }),
+    ).toBeNull();
   });
 });

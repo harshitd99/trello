@@ -13,6 +13,7 @@ import {
   type RateLimitMiddlewareOptions,
 } from './middleware/index.js';
 import type { AuthModuleOptions } from './modules/auth/index.js';
+import type { MemberModuleOptions } from './modules/members/index.js';
 import type { OrganizationModuleOptions } from './modules/organizations/index.js';
 import { registerRoutes } from './routes/index.js';
 
@@ -24,6 +25,7 @@ export interface CreateAppOptions {
   authRateLimit?: RateLimitMiddlewareOptions;
   auth?: AuthModuleOptions;
   organizations?: OrganizationModuleOptions;
+  members?: MemberModuleOptions;
   authorizationService?: AuthorizationService;
   trustProxy?: boolean | number | string;
 }
@@ -54,6 +56,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     auth: options.auth,
     authRateLimit: options.authRateLimit,
     organizations: options.organizations,
+    members: options.members,
     authorizationService: options.authorizationService,
   });
 

@@ -1,22 +1,29 @@
 import mongoose from 'mongoose';
 import type {
   Organization,
+  OrganizationMemberDto,
   OrganizationMembership,
   OrganizationRole,
   OrganizationSummary,
   PaginatedResult,
   PaginationMeta,
+  UserSummary,
 } from '@trello/types';
-import type { ListOrganizationsQuery } from '@trello/validation';
+import type { ListOrganizationMembersQuery, ListOrganizationsQuery } from '@trello/validation';
 import {
+  mapOrganizationMembershipDuplicateKeyError,
   normalizeOrganizationSlug,
+  type AddOrganizationMemberRecordInput,
   type CreateOrganizationWithOwnerInput,
   type CreateOrganizationWithOwnerResult,
   type DeleteOrganizationCascadeResult,
   type OrganizationMembershipRepository,
   type OrganizationRepository,
+  type RemoveOrganizationMemberRecordInput,
+  type UpdateOrganizationMemberRoleRecordInput,
   type UpdateOrganizationRecordInput,
 } from '../../src/modules/organizations/index.js';
+import type { UserRepository } from '../../src/modules/users/index.js';
 import { AppError } from '../../src/utils/errors.js';
 
 function newId(): string {
@@ -35,8 +42,20 @@ function buildMeta(page: number, limit: number, total: number): PaginationMeta {
   };
 }
 
+export interface InMemoryOrganizationMembershipStoreOptions {
+  userRepository?: UserRepository;
+  yieldBeforeWrite?: boolean;
+}
+
 export class InMemoryOrganizationMembershipStore implements OrganizationMembershipRepository {
   private readonly items = new Map<string, OrganizationMembership>();
+  private readonly userRepository?: UserRepository;
+  private readonly yieldBeforeWrite: boolean;
+
+  constructor(options: InMemoryOrganizationMembershipStoreOptions = {}) {
+    this.userRepository = options.userRepository;
+    this.yieldBeforeWrite = options.yieldBeforeWrite ?? false;
+  }
 
   seed(membership: OrganizationMembership): void {
     this.items.set(membership.id, { ...membership });
@@ -62,6 +81,14 @@ export class InMemoryOrganizationMembershipStore implements OrganizationMembersh
     return item ? { ...item } : null;
   }
 
+  async findDtoById(membershipId: string): Promise<OrganizationMemberDto | null> {
+    const item = this.items.get(membershipId);
+    if (!item) {
+      return null;
+    }
+    return this.toDto(item);
+  }
+
   async findByOrganizationAndUser(
     organizationId: string,
     userId: string,
@@ -84,8 +111,160 @@ export class InMemoryOrganizationMembershipStore implements OrganizationMembersh
     return results;
   }
 
+  async listByOrganization(
+    organizationId: string,
+    query: ListOrganizationMembersQuery,
+  ): Promise<PaginatedResult<OrganizationMemberDto>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const sortOrder = query.sortOrder ?? 'desc';
+
+    const matching = Array.from(this.items.values()).filter(
+      (item) => item.organizationId === organizationId,
+    );
+
+    matching.sort((a, b) => {
+      const cmp = a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+      return sortOrder === 'asc' ? cmp : -cmp;
+    });
+
+    const total = matching.length;
+    const start = (page - 1) * limit;
+    const slice = matching.slice(start, start + limit);
+    const dtos = await Promise.all(slice.map((item) => this.toDto(item)));
+
+    return {
+      items: dtos.filter((item): item is OrganizationMemberDto => item !== null),
+      meta: buildMeta(page, limit, total),
+    };
+  }
+
+  async addMember(input: AddOrganizationMemberRecordInput): Promise<OrganizationMemberDto> {
+    if (this.yieldBeforeWrite) {
+      await Promise.resolve();
+    }
+
+    if ((input.role as OrganizationRole) === 'owner') {
+      throw AppError.forbidden('Forbidden');
+    }
+
+    for (const existing of this.items.values()) {
+      if (existing.organizationId === input.organizationId && existing.userId === input.userId) {
+        throw mapOrganizationMembershipDuplicateKeyError({
+          code: 11000,
+          keyPattern: { organizationId: 1, userId: 1 },
+        })!;
+      }
+    }
+
+    const now = new Date().toISOString();
+    const created: OrganizationMembership = {
+      id: newId(),
+      organizationId: input.organizationId,
+      userId: input.userId,
+      role: input.role,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.items.set(created.id, created);
+    const dto = await this.toDto(created);
+    if (!dto) {
+      throw AppError.internal('Failed to load created organization member');
+    }
+    return dto;
+  }
+
+  async updateMemberRole(
+    input: UpdateOrganizationMemberRoleRecordInput,
+  ): Promise<OrganizationMemberDto | null> {
+    if (this.yieldBeforeWrite) {
+      await Promise.resolve();
+    }
+
+    if ((input.role as OrganizationRole) === 'owner') {
+      throw AppError.forbidden('Forbidden');
+    }
+
+    const existing = this.items.get(input.memberId);
+    const safeAllowed: readonly OrganizationRole[] = input.allowedCurrentRoles.filter(
+      (role) => role !== 'owner',
+    );
+
+    if (
+      !existing ||
+      existing.organizationId !== input.organizationId ||
+      !safeAllowed.includes(existing.role) ||
+      input.excludedUserIds.includes(existing.userId)
+    ) {
+      return null;
+    }
+
+    const updated: OrganizationMembership = {
+      ...existing,
+      role: input.role,
+      updatedAt: new Date().toISOString(),
+    };
+    this.items.set(updated.id, updated);
+
+    return this.toDto(updated);
+  }
+
+  async removeMember(
+    input: RemoveOrganizationMemberRecordInput,
+  ): Promise<OrganizationMemberDto | null> {
+    if (this.yieldBeforeWrite) {
+      await Promise.resolve();
+    }
+
+    const existing = this.items.get(input.memberId);
+    const safeAllowed: readonly OrganizationRole[] = input.allowedCurrentRoles.filter(
+      (role) => role !== 'owner',
+    );
+
+    if (
+      !existing ||
+      existing.organizationId !== input.organizationId ||
+      !safeAllowed.includes(existing.role) ||
+      input.excludedUserIds.includes(existing.userId)
+    ) {
+      return null;
+    }
+
+    this.items.delete(existing.id);
+    return this.toDto(existing);
+  }
+
   getAll(): OrganizationMembership[] {
     return Array.from(this.items.values()).map((item) => ({ ...item }));
+  }
+
+  private async toDto(membership: OrganizationMembership): Promise<OrganizationMemberDto | null> {
+    let userSummary: UserSummary | null = null;
+    if (this.userRepository) {
+      const user = await this.userRepository.findById(membership.userId);
+      if (!user) {
+        return null;
+      }
+      userSummary = {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        name: user.name,
+      };
+    } else {
+      userSummary = {
+        id: membership.userId,
+        username: `user_${membership.userId.slice(-6)}`,
+        email: `user_${membership.userId.slice(-6)}@example.com`,
+        name: 'Unknown User',
+      };
+    }
+
+    return {
+      ...membership,
+      user: userSummary,
+    };
   }
 }
 

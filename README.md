@@ -70,7 +70,7 @@ Use the implementation tracker as the authoritative progress record:
 * **Planned** means it is part of the target design but has not yet been implemented.
 * **Pending verification** means implementation exists, but an important runtime or integration condition has not yet been demonstrated.
 
-The current milestone report records Phases 0–6 as implemented, with backend authentication (Phase 3), authorization (Phase 5), and backend organizations (Phase 6) verified against a live running API/persistence layer and `mongo:8` (live browser-to-API acceptance verification for Phases 4 and 6, plus domain CRUD wiring for Phases 7–11 remain pending). Phase 7 (Members) is the next implementation stage.
+The current milestone report records Phases 0–7 as implemented, with backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), and backend organization members (Phase 7) verified against a live running API/persistence layer and `mongo:8` (live browser-to-API acceptance verification for Phases 4, 6, and 7, plus domain CRUD wiring for Phases 8–11 remain pending). Phase 8 (Boards) is the next implementation stage.
 
 ---
 
@@ -635,7 +635,7 @@ Shared packages prevent duplicated definitions between the frontend and backend.
 
 # Frontend Architecture
 
-The frontend application (`apps/web/src/`) implements the Phase 4 foundation and authentication module, while the remaining workspace feature directories are planned for upcoming phases:
+The frontend application (`apps/web/src/`) implements the Phase 4 foundation and authentication module, the Phase 6 organizations module, and the Phase 7 organization members management UI, while the remaining workspace feature directories are planned for upcoming phases:
 
 ```text
 apps/web/src/
@@ -669,6 +669,8 @@ apps/web/src/
 │       ├── utils/validation.ts # Shared @trello/validation integration + safe redirect helper
 │       ├── types.ts
 │       └── index.ts
+│   ├── organizations/          # Phase 6 organization CRUD, switcher, workspace card & provider
+│   └── members/                # Phase 7 organization member list, invite form, role & removal UI
 │
 ├── components/                 # Shared UI primitives (Alert, Button, ErrorBoundary, FullPageLoader, Input, Spinner)
 ├── layouts/                    # AuthLayout and authenticated AppLayout
@@ -685,13 +687,13 @@ apps/web/src/
 └── main.tsx
 ```
 
-Planned feature modules (`organizations`, `members`, `boards`, `lists`, `cards`, `comments`, `labels`, `notifications`, `activity`, `presence`, and `authorization/`) will be added incrementally in their respective phases.
+Planned feature modules (`boards`, `lists`, `cards`, `comments`, `labels`, `notifications`, `activity`, `presence`, and `authorization/`) will be added incrementally in their respective phases.
 
 ---
 
 # Backend Architecture
 
-The following is the target backend structure. The authentication (`auth/`, `users/`) and authorization (`authorization/`) modules are implemented; the remaining domain feature modules (`organizations`, `members`, `boards`, `lists`, `cards`, `comments`, `labels`, `notifications`, `activity`) remain planned for Phases 6–14.
+The following is the target backend structure. The authentication (`auth/`, `users/`), authorization (`authorization/`), organizations (`organizations/`), and organization members (`members/`) modules are implemented; the remaining domain feature modules (`boards`, `lists`, `cards`, `comments`, `labels`, `notifications`, `activity`) remain planned for Phases 8–14.
 
 ```text
 apps/api/src/
@@ -1129,7 +1131,7 @@ Activity
 
 # API Structure
 
-The API uses versioned REST endpoints. The authentication and organization routes below are implemented. The remaining endpoint groups are the planned API surface and will be added with their corresponding feature modules.
+The API uses versioned REST endpoints. The authentication, organization, and organization member routes below are implemented. The remaining endpoint groups are the planned API surface and will be added with their corresponding feature modules.
 
 Base:
 
@@ -1157,12 +1159,14 @@ PATCH  /api/v1/organizations/:organizationId    Update organization (requires or
 DELETE /api/v1/organizations/:organizationId    Delete organization and memberships (requires organization:delete)
 ```
 
-## Planned: Members
+## Members
 
 ```text
-GET    /organizations/:organizationId/members
-POST   /organizations/:organizationId/members
-DELETE /organizations/:organizationId/members/:memberId
+GET    /api/v1/organizations/:organizationId/members            List organization members with pagination (requires member:read)
+POST   /api/v1/organizations/:organizationId/members            Add existing registered user to organization (requires member:add)
+GET    /api/v1/organizations/:organizationId/members/:memberId  Get organization member details (requires member:read)
+PATCH  /api/v1/organizations/:organizationId/members/:memberId  Update member role with hierarchy & ownership guards (requires member:update_role)
+DELETE /api/v1/organizations/:organizationId/members/:memberId  Remove member and revoke effective access (requires member:remove)
 ```
 
 ## Planned: Boards
@@ -1706,7 +1710,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Frontend Authentication | 🟡 Implemented; live browser-to-API/MongoDB verification pending |
 | Authorization           | 🔵 Verified (live HTTP + MongoDB 8 verified; domain route/DB wiring in Phases 6–11) |
 | Organizations           | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
-| Members                 | ⬜ Not Started                              |
+| Members                 | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Boards                  | ⬜ Not Started                              |
 | Lists                   | ⬜ Not Started                              |
 | Cards                   | ⬜ Not Started                              |
@@ -2014,29 +2018,31 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 7 — Members
 
+> **Status:** Backend organization member CRUD, Mongoose populated DTO queries, atomic role/removal concurrency guards, Phase 5 `AuthorizationService` & middleware integration, automated unit/API tests, live MongoDB 8 integration tests, and frontend permission-aware member management UI & Vitest tests are implemented. Live browser-to-API acceptance verification remains pending.
+
 ## Backend
 
-* [ ] Membership model
-* [ ] Add member
-* [ ] List members
-* [ ] Get member
-* [ ] Update member role
-* [ ] Remove member
-* [ ] Membership authorization
+* [x] Membership model
+* [x] Add member
+* [x] List members
+* [x] Get member
+* [x] Update member role
+* [x] Remove member
+* [x] Membership authorization
 
 ## Frontend
 
-* [ ] Member list
-* [ ] Invite member
-* [ ] Remove member
-* [ ] Role management
-* [ ] Permission-aware UI
+* [x] Member list
+* [x] Invite member
+* [x] Remove member
+* [x] Role management
+* [x] Permission-aware UI
 
 ## Tests
 
-* [ ] Member CRUD
-* [ ] Role tests
-* [ ] Authorization tests
+* [x] Member CRUD
+* [x] Role tests
+* [x] Authorization tests
 
 ---
 
@@ -2556,6 +2562,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified backend authentication, MongoDB indexes/TTL/concurrency, and Phase 5 authorization against live HTTP API + MongoDB 8 | 🔵 |
 | 2026-12-04 | Phase 6      | Implemented Organizations vertical feature (Mongoose models/repos, transaction + compensating fallback, Phase 5 authz wiring, frontend UI, and tests) | 🟢 |
 | 2026-12-04 | Verification | Verified Organizations CRUD, concurrent slug uniqueness, isolation, and cleanup against live MongoDB 8 | 🔵 |
+| 2026-12-04 | Phase 7      | Implemented Organization Members vertical feature (paginated member queries, atomic role/removal concurrency guards, Phase 5 authz enforcement, frontend member management UI, and tests) | 🟢 |
+| 2026-12-04 | Verification | Verified Organization Members CRUD, unique membership index under concurrency, role protection, and access revocation against live MongoDB 8 | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2563,7 +2571,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Backend authentication (Phase 3), authorization (Phase 5), and backend organizations (Phase 6) are verified against a live `mongo:8` instance. The next implementation stage is Phase 7 (Members), alongside live browser-to-API/MongoDB acceptance checks for the Phases 4 and 6 frontend.
+Backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), and backend organization members (Phase 7) are verified against a live `mongo:8` instance. The next implementation stage is Phase 8 (Boards), alongside live browser-to-API/MongoDB acceptance checks for the Phases 4, 6, and 7 frontend.
 
 ```text
 Current Focus
@@ -2575,12 +2583,15 @@ Current Focus
 │   └── Implemented; live browser-to-API/MongoDB acceptance checks remain
 │
 ├── Phase 5 — Authorization
-│   └── Verified against live HTTP API + MongoDB 8 (Organizations wired in Phase 6; Phases 7–11 pending)
+│   └── Verified against live HTTP API + MongoDB 8 (Organizations & Members wired in Phases 6–7; Phases 8–11 pending)
 │
 ├── Phase 6 — Organizations
 │   └── Backend + live MongoDB 8 verified; frontend implemented (live browser E2E pending)
 │
-└── Phase 7 — Members
+├── Phase 7 — Members
+│   └── Backend + live MongoDB 8 verified; frontend implemented (live browser E2E pending)
+│
+└── Phase 8 — Boards
     └── Next planned implementation phase
 ```
 
@@ -2609,10 +2620,11 @@ The security design covers the following controls. Current implementation status
 * Resource-level policies, `AuthorizationService`, service-level context verification, and authorization middleware
 * Membership/ownership enforcement, privilege-escalation protection, and IDOR tests
 * Organization CRUD routes and MongoDB repository wiring with cross-organization isolation
+* Organization member management routes with Phase 5 role-hierarchy, ownership-protection, anti-self-modification, atomic concurrency guards, and immediate access revocation
 
 **Planned, not yet implemented:**
 
-* Concrete member/board/list/card/comment route & MongoDB repository wiring (Phases 7–11)
+* Concrete board/list/card/comment route & MongoDB repository wiring (Phases 8–11)
 * Socket authentication and authorization
 * Full permission-aware frontend workflows across upcoming domain modules
 

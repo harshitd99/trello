@@ -8,6 +8,7 @@ import { createQueryClient } from '../src/app/providers/queryClient';
 import { AppRoutes } from '../src/app/router/AppRouter';
 import { AuthProvider } from '../src/features/auth';
 import * as authApi from '../src/features/auth/api/authApi';
+import * as membersApi from '../src/features/members/api/membersApi';
 import * as organizationsApi from '../src/features/organizations/api/organizationsApi';
 import { tokenStore } from '../src/services/tokenStore';
 import { ApiClientError } from '../src/utils/apiError';
@@ -88,6 +89,17 @@ describe('Organizations dashboard UI, selection, validation, and session safety'
       expiresIn: '15m',
     });
     vi.spyOn(authApi, 'getMeRequest').mockResolvedValue({ user: mockUser });
+    vi.spyOn(membersApi, 'listOrganizationMembersRequest').mockResolvedValue({
+      items: [],
+      meta: {
+        page: 1,
+        limit: 10,
+        total: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
+    });
   });
 
   it('displays empty state, validates creation inputs, creates an organization, and surfaces API duplicate slug conflicts', async () => {

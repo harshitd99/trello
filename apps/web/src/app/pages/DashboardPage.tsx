@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button } from '../../components';
 import { useAuth } from '../../features/auth';
+import { OrganizationMembersPanel } from '../../features/members';
 import {
   CreateOrganizationForm,
   OrganizationList,
@@ -91,7 +92,10 @@ export function DashboardPage() {
           />
         </section>
 
-        <OrganizationWorkspaceCard />
+        <div className="org-workspace__main">
+          <OrganizationWorkspaceCard />
+          <OrganizationMembersPanel />
+        </div>
       </div>
     </div>
   );
