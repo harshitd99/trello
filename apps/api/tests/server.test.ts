@@ -1,8 +1,13 @@
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
-import { EnvValidationError, initializeConfig, resetConfigCache } from '../src/config/index.js';
+import {
+  buildMongoUri,
+  EnvValidationError,
+  initializeConfig,
+  resetConfigCache,
+} from '../src/config/index.js';
 import { startServer } from '../src/server.js';
-import { createTestConfig } from './helpers/test-config.js';
+import { BASE_TEST_ENV, createTestConfig } from './helpers/test-config.js';
 
 describe('Configuration initialization and server lifecycle', () => {
   it('validates configuration safely via @trello/config without leaking secret values', () => {
@@ -79,5 +84,39 @@ describe('Configuration initialization and server lifecycle', () => {
     ).rejects.toThrow('MongoDB unreachable');
 
     expect(disconnectDb).not.toHaveBeenCalled();
+  });
+
+  it('percent-encodes special characters in MongoDB credentials and resolves Docker MONGO_HOST URI', () => {
+    const uri = buildMongoUri({
+      username: 'admin@org',
+      password: 'p@ss:w/rd#1?%&',
+      host: 'mongo',
+      port: 27017,
+      database: 'trello',
+      authSource: 'admin',
+    });
+
+    expect(uri).toBe(
+      'mongodb://admin%40org:p%40ss%3Aw%2Frd%231%3F%25%26@mongo:27017/trello?authSource=admin',
+    );
+
+    const parsed = new URL(uri);
+    expect(parsed.hostname).toBe('mongo');
+    expect(decodeURIComponent(parsed.username)).toBe('admin@org');
+    expect(decodeURIComponent(parsed.password)).toBe('p@ss:w/rd#1?%&');
+
+    const dockerConfig = initializeConfig({
+      ...BASE_TEST_ENV,
+      MONGO_HOST: 'mongo',
+      MONGO_PORT: '27017',
+      MONGO_DB: 'trello',
+      MONGO_AUTH_SOURCE: 'admin',
+      MONGO_ROOT_USERNAME: 'trello_user',
+      MONGO_ROOT_PASSWORD: 'p@ss:w/rd#1',
+    });
+
+    expect(dockerConfig.database.uri).toBe(
+      'mongodb://trello_user:p%40ss%3Aw%2Frd%231@mongo:27017/trello?authSource=admin',
+    );
   });
 });

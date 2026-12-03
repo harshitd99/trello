@@ -1,11 +1,26 @@
 services:
-  mongodb:
+  mongo:
     image: mongo:8
+    container_name: trello-mongo
     restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME must be set in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD must be set in .env}
     ports:
-      - '27017:27017'
+      - '127.0.0.1:27017:27017'
     volumes:
-      - mongodb_data:/data/db
+      - mongo_data:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - 'const adminDb = db.getSiblingDB("admin"); adminDb.auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD); quit(adminDb.runCommand({ ping: 1 }).ok ? 0 : 1);'
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   api:
     build:
@@ -14,10 +29,26 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      MONGO_HOST: mongo
+      MONGO_PORT: '27017'
+      MONGO_DB: ${MONGO_DB:-trello}
+      MONGO_AUTH_SOURCE: admin
     depends_on:
-      - mongodb
+      mongo:
+        condition: service_healthy
     ports:
       - '4000:4000'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   web:
     build:
@@ -25,9 +56,10 @@ services:
       dockerfile: infrastructure/docker/web.Dockerfile
     restart: unless-stopped
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - '80:80'
 
 volumes:
-  mongodb_data:
+  mongo_data:
