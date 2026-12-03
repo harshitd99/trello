@@ -11,6 +11,8 @@ export interface RateLimitMiddlewareOptions {
 
 const DEFAULT_WINDOW_MS = 60 * 1000;
 const DEFAULT_LIMIT = 100;
+const DEFAULT_AUTH_WINDOW_MS = 15 * 60 * 1000;
+const DEFAULT_AUTH_LIMIT = 20;
 const HEALTH_PATHS = new Set([
   '/health',
   '/health/ready',
@@ -33,6 +35,33 @@ export function createRateLimitMiddleware(
     handler: (req: Request, res: Response) => {
       const requestId = getRequestId(req, res);
       res.status(429).json(buildErrorResponse(AppError.rateLimited(), requestId));
+    },
+  });
+}
+
+/**
+ * Creates stricter rate limiting middleware for authentication endpoints
+ * (registration, login, token refresh).
+ */
+export function createAuthRateLimitMiddleware(
+  options: RateLimitMiddlewareOptions = {},
+): RequestHandler {
+  return rateLimit({
+    windowMs: options.windowMs ?? DEFAULT_AUTH_WINDOW_MS,
+    limit: options.limit ?? DEFAULT_AUTH_LIMIT,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    ...(options.skip ? { skip: options.skip } : {}),
+    handler: (req: Request, res: Response) => {
+      const requestId = getRequestId(req, res);
+      res
+        .status(429)
+        .json(
+          buildErrorResponse(
+            AppError.rateLimited('Too many authentication attempts, please try again later'),
+            requestId,
+          ),
+        );
     },
   });
 }

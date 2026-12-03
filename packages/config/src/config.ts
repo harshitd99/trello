@@ -21,6 +21,12 @@ export interface JwtConfig {
   readonly accessExpiresIn: string;
   readonly refreshSecret: string;
   readonly refreshExpiresIn: string;
+  readonly issuer?: string;
+  readonly audience?: string;
+}
+
+export interface AuthConfig {
+  readonly bcryptSaltRounds: number;
 }
 
 export interface CorsConfig {
@@ -40,6 +46,7 @@ export interface AppConfig {
   readonly server: ServerConfig;
   readonly database: DatabaseConfig;
   readonly jwt: JwtConfig;
+  readonly auth: AuthConfig;
   readonly cors: CorsConfig;
   readonly logging: LoggingConfig;
 }
@@ -64,6 +71,11 @@ export function buildConfig(env: EnvConfig): AppConfig {
       accessExpiresIn: env.JWT_ACCESS_EXPIRES_IN,
       refreshSecret: env.JWT_REFRESH_SECRET,
       refreshExpiresIn: env.JWT_REFRESH_EXPIRES_IN,
+      ...(env.JWT_ISSUER ? { issuer: env.JWT_ISSUER } : {}),
+      ...(env.JWT_AUDIENCE ? { audience: env.JWT_AUDIENCE } : {}),
+    }),
+    auth: Object.freeze({
+      bcryptSaltRounds: env.BCRYPT_SALT_ROUNDS,
     }),
     cors: Object.freeze({
       origins,

@@ -1,3 +1,4 @@
+export { parseCookieHeader } from './cookie.js';
 export {
   AppError,
   buildErrorResponse,

@@ -1,10 +1,10 @@
 # Trello
 
-> A production-oriented, real-time collaborative task management platform built with a **feature-based modular monolith architecture**.
+> A production-oriented collaborative task-management platform being developed with a **feature-based modular monolith architecture**.
 
-Trello is a full-stack collaborative project and task management platform designed around organizations, boards, lists, cards, and team collaboration.
+Trello is being developed as a full-stack collaborative project and task-management platform organized around organizations, boards, lists, cards, and team collaboration. The intended product scope and target architecture are documented here; the implementation tracker below is the source of truth for what has actually been built.
 
-The project focuses not only on implementing application features, but also on applying production-oriented software engineering practices including:
+The project focuses on applying production-oriented software engineering practices, including:
 
 * Feature-based modular architecture
 * Type-safe full-stack development
@@ -54,7 +54,23 @@ The project focuses not only on implementing application features, but also on a
 * [Scalability](#scalability)
 * [Documentation](#documentation)
 * [Contributing](#contributing)
-* [License]
+* [License](#license)
+* [Project Summary](#project-summary)
+
+---
+
+# Implementation Status and Documentation Scope
+
+This README documents both the **intended product/architecture** and the **current implementation**. These are not interchangeable. A technology or capability appearing in an architecture diagram, feature description, API outline, or launch checklist does not mean it is already implemented.
+
+Use the implementation tracker as the authoritative progress record:
+
+* **Implemented** means the code and relevant automated checks are present.
+* **Verified** means the behavior has also been exercised in the intended runtime environment.
+* **Planned** means it is part of the target design but has not yet been implemented.
+* **Pending verification** means implementation exists, but an important runtime or integration condition has not yet been demonstrated.
+
+The current milestone report records Phases 0–2 as completed and the backend authentication implementation as complete at the code/test level. Live MongoDB repository behavior, including refresh-token rotation/reuse behavior and TTL expiry, still requires verification against a running MongoDB instance. Frontend foundation and frontend authentication integration are the next implementation stage.
 
 ---
 
@@ -84,7 +100,7 @@ Organization
 
 Users can organize work, collaborate with team members, assign tasks, communicate through comments, categorize work using labels, receive notifications, and observe activity in real time.
 
-The application is designed to support multiple users while maintaining strict access-control boundaries between organizations, boards, and resources.
+The product is intended to support multiple users with strict access-control boundaries between organizations, boards, and resources. Those boundaries must be enforced by backend policies as the authorization phase is implemented.
 
 ---
 
@@ -110,6 +126,8 @@ The main goals of this project are:
 ---
 
 # Key Features
+
+The following sections describe the **planned product capabilities**. Their implementation status is tracked in the phase checklist; do not interpret this catalogue as a claim that every feature is already available.
 
 ## Authentication
 
@@ -301,7 +319,7 @@ Socket.IO provides real-time communication for:
 
 # Architecture
 
-The project follows a **feature-based modular monolith architecture**.
+The target architecture is a **feature-based modular monolith**. The diagram describes the intended system boundary and module relationships; components are introduced incrementally according to the implementation tracker.
 
 ```text
                          TRELLO
@@ -348,6 +366,8 @@ The architecture is intentionally modular without prematurely splitting the appl
 ---
 
 # Architecture Principles
+
+These principles govern the target implementation and should be applied as each feature is built.
 
 ## 1. Feature-Based Organization
 
@@ -467,6 +487,8 @@ Access to one board does not automatically grant access to another board.
 
 # Technology Stack
 
+This is the selected/target stack for the project. Listing a dependency here does not, by itself, confirm that its feature integration is complete. Check the phase tracker for implementation status.
+
 ## Frontend
 
 | Technology       | Purpose                       |
@@ -525,7 +547,7 @@ Access to one board does not automatically grant access to another board.
 
 # Repository Structure
 
-The project uses a workspace-oriented repository structure.
+The following is the intended workspace-oriented structure. It is an architectural reference, not a guarantee that every listed directory or module has already been implemented.
 
 ```text
 trello/
@@ -583,6 +605,8 @@ trello/
 
 # Workspace Architecture
 
+The intended workspace is divided into applications and shared packages.
+
 The repository is divided into applications and shared packages.
 
 ```text
@@ -610,6 +634,8 @@ Shared packages prevent duplicated definitions between the frontend and backend.
 ---
 
 # Frontend Architecture
+
+The following is the planned frontend structure. It will be implemented during the frontend phases.
 
 ```text
 apps/web/src/
@@ -666,6 +692,8 @@ types/
 ---
 
 # Backend Architecture
+
+The following is the target backend structure. The authentication and user modules are the currently implemented feature area; other modules remain planned until their phases are completed.
 
 ```text
 apps/api/src/
@@ -724,6 +752,8 @@ apps/api/src/
 ---
 
 # Authorization Architecture
+
+This section defines the intended authorization design. Organization/board roles, permissions, resource policies, and enforcement are planned for Phase 5; they must not be treated as implemented merely because the design is documented here.
 
 The authorization system uses:
 
@@ -822,11 +852,26 @@ comment.policy.ts
 
 # Authentication Flow
 
+## Authentication Architecture
+
+Authentication is split cleanly across two feature modules under `apps/api/src/modules/`:
+
+* `users/`: `user.model.ts` (Mongoose schema, email/username normalization, unique indexes, `passwordHash` projection exclusion) and `user.repository.ts` (`UserRepository` / `MongooseUserRepository` with duplicate-key conflict mapping).
+* `auth/`: `password.service.ts` (bcrypt hashing & timing-safe verification), `jwt.service.ts` (HS256 access/refresh token signing & verification with `iss`, `aud`, and `type` purpose checks), `refresh-token.model.ts` & `refresh-token.repository.ts` (SHA-256 hashed refresh-token persistence, TTL expiry, atomic rotation, and family revocation), `auth.service.ts`, `auth.middleware.ts`, `auth.controller.ts`, and `auth.routes.ts`.
+
+## Authentication Request Lifecycle
+
 ```text
 Client
   │
   ▼
-POST /auth/login
+POST /api/v1/auth/login (or /register)
+  │
+  ▼
+Auth Rate Limiter (429 if exceeded)
+  │
+  ▼
+Zod Request Validation (@trello/validation)
   │
   ▼
 Auth Controller
@@ -834,12 +879,13 @@ Auth Controller
   ▼
 Auth Service
   │
-  ├── Find User
-  ├── Verify Password
-  └── Generate JWT
+  ├── Normalize email / username
+  ├── Verify / hash password (bcrypt)
+  ├── Mint Access JWT + Refresh JWT (HS256)
+  └── Persist SHA-256 hash of Refresh JWT
   │
   ▼
-Client
+Response: JSON { user, accessToken, expiresIn } + HttpOnly Set-Cookie (refreshToken)
 ```
 
 Protected request:
@@ -848,27 +894,36 @@ Protected request:
 Client
   │
   ▼
-HTTP Request
+HTTP Request (Authorization: Bearer <accessToken>)
   │
   ▼
-Authentication Middleware
+Authentication Middleware (createAuthenticateMiddleware)
+  │
+  ├── Verify HS256 signature, exp, iss/aud, and type === 'access'
+  ├── Resolve active user from UserRepository
+  └── Attach sanitized User to req.user (401 if missing/invalid/disabled)
   │
   ▼
-Verify JWT
-  │
-  ▼
-req.user
-  │
-  ▼
-Authorization
+Authorization (Future Phase)
   │
   ▼
 Controller
 ```
 
+## Token Lifecycle & Cookie Configuration
+
+* **Access Token:** Short-lived JWT (`JWT_ACCESS_EXPIRES_IN`, default `15m`) returned in JSON (`data.accessToken`) and sent by clients in `Authorization: Bearer <token>`. Contains minimal identity claims (`sub`, `type: 'access'`, `jti`) with no passwords or permissions.
+* **Refresh Token:** Longer-lived JWT (`JWT_REFRESH_EXPIRES_IN`, default `7d`) containing `sub`, `type: 'refresh'`, `jti`, and `familyId`. Never returned in JSON bodies; delivered exclusively via an `HttpOnly` cookie named `refreshToken` scoped to `Path=/api/v1/auth` with `SameSite=Lax` and `Secure=true` when `NODE_ENV=production` (`false` in local HTTP development/test).
+* **Persistence & Rotation:** Only the SHA-256 digest (`tokenHash`) is stored in MongoDB (`RefreshToken`). Each `POST /api/v1/auth/refresh` atomically revokes the presented token (`revokedReason: 'rotated'`) and issues a new token pair in the same `familyId`.
+* **Reuse Detection & Logout:** Presenting an already-revoked refresh token triggers revocation of the token `familyId` (`revokedReason: 'reuse_detected'`) and returns `401 Unauthorized`. `POST /api/v1/auth/logout` revokes the active refresh token (`revokedReason: 'logout'`) and clears the `refreshToken` cookie.
+
+**Verification boundary:** Workspace formatting, linting, build, type-checking, and automated tests have passed according to the latest implementation report. The API tests use in-memory repositories for request/service behavior, while Mongoose schema/index/transform behavior is tested separately. A live MongoDB instance was not available during that run, so actual MongoDB persistence, repository-level operations, TTL expiry, and concurrent refresh-token rotation/reuse behavior are not yet verified end to end. Do not describe these runtime behaviors as database-verified until those checks pass.
+
 ---
 
 # Request Flow
+
+The diagram below describes the intended protected-resource request pipeline. Authentication is implemented for the current auth endpoints; authorization middleware and resource policies are planned for Phase 5.
 
 ```text
 HTTP Request
@@ -908,7 +963,7 @@ Response
 
 # Real-Time Architecture
 
-Socket.IO provides real-time communication.
+The planned real-time layer uses Socket.IO. The server, client integration, room authorization, events, and emitters remain future work until Phase 15 is implemented.
 
 ```text
 Frontend
@@ -940,7 +995,7 @@ Example:
 board:123
 ```
 
-Only authorized users may join the room.
+The intended rule is that only authorized users may join the room. Room-level enforcement is part of the planned realtime/security implementation.
 
 ---
 
@@ -983,6 +1038,8 @@ Resource Authorization
 
 # Data Model
 
+This is the target domain model. The currently implemented persistence models are the user and refresh-token models used by authentication; the remaining domain entities are planned.
+
 ```text
 User
  │
@@ -1017,7 +1074,7 @@ Activity
 
 # API Structure
 
-The API uses versioned REST endpoints.
+The API uses versioned REST endpoints. The authentication routes below are implemented. The remaining endpoint groups are the planned API surface and will be added with their corresponding feature modules.
 
 Base:
 
@@ -1028,12 +1085,14 @@ Base:
 ## Authentication
 
 ```text
-POST   /auth/register
-POST   /auth/login
-POST   /auth/logout
+POST   /api/v1/auth/register   Register user (returns { user, accessToken, expiresIn } + HttpOnly refresh cookie)
+POST   /api/v1/auth/login      Authenticate user (returns { user, accessToken, expiresIn } + HttpOnly refresh cookie)
+POST   /api/v1/auth/refresh    Rotate refresh cookie and issue new { accessToken, expiresIn }
+POST   /api/v1/auth/logout     Revoke refresh session and clear refresh cookie
+GET    /api/v1/auth/me         Return authenticated { user } (requires Bearer access token)
 ```
 
-## Organizations
+## Planned: Organizations
 
 ```text
 GET    /organizations
@@ -1043,7 +1102,7 @@ PATCH  /organizations/:organizationId
 DELETE /organizations/:organizationId
 ```
 
-## Members
+## Planned: Members
 
 ```text
 GET    /organizations/:organizationId/members
@@ -1051,7 +1110,7 @@ POST   /organizations/:organizationId/members
 DELETE /organizations/:organizationId/members/:memberId
 ```
 
-## Boards
+## Planned: Boards
 
 ```text
 GET    /boards
@@ -1061,7 +1120,7 @@ PATCH  /boards/:boardId
 DELETE /boards/:boardId
 ```
 
-## Lists
+## Planned: Lists
 
 ```text
 POST   /boards/:boardId/lists
@@ -1069,7 +1128,7 @@ PATCH  /lists/:listId
 DELETE /lists/:listId
 ```
 
-## Cards
+## Planned: Cards
 
 ```text
 POST   /lists/:listId/cards
@@ -1079,7 +1138,7 @@ DELETE /cards/:cardId
 PATCH  /cards/:cardId/move
 ```
 
-## Comments
+## Planned: Comments
 
 ```text
 GET    /cards/:cardId/comments
@@ -1113,10 +1172,20 @@ JWT_ACCESS_SECRET=replace-with-at-least-16-char-access-secret
 JWT_ACCESS_EXPIRES_IN=15m
 JWT_REFRESH_SECRET=replace-with-at-least-16-char-refresh-secret
 JWT_REFRESH_EXPIRES_IN=7d
+JWT_ISSUER=trello-api
+JWT_AUDIENCE=trello-web
+BCRYPT_SALT_ROUNDS=12
 
 CORS_ORIGIN=http://localhost:5173
 LOG_LEVEL=info
 ```
+
+Authentication environment rules enforced by `@trello/config`:
+
+* `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` must be distinct (`>= 16` chars in development/test, `>= 32` non-placeholder chars in production).
+* `JWT_ACCESS_EXPIRES_IN` and `JWT_REFRESH_EXPIRES_IN` control token lifetimes and cookie `Max-Age`.
+* `JWT_ISSUER` and `JWT_AUDIENCE` are optional; when configured, tokens are signed and verified against them.
+* `BCRYPT_SALT_ROUNDS` configures bcrypt hashing cost (range `4–15`, default `12`, minimum `10` in production).
 
 Local development loads the root `.env` file via Node's native `--env-file-if-exists=../../.env` flag in `@trello/api`'s `dev` script (`tsx watch --env-file-if-exists=../../.env src/server.ts`). Docker Compose injects `.env` via `env_file`, and production deployments must inject environment variables directly (with an explicit non-localhost `CORS_ORIGIN`).
 
@@ -1128,13 +1197,17 @@ Only `.env.example` should be committed.
 
 # Prerequisites
 
-Required:
+Required for the current application workspace:
 
-* Node.js
+* Node.js (compatible with the repository's `engines` field, if defined)
 * pnpm
 * Git
-* MongoDB or Docker
-* Docker and Docker Compose
+* MongoDB for running the API against a real database
+
+Optional, when working on containerized development/deployment:
+
+* Docker
+* Docker Compose
 
 Verify:
 
@@ -1174,6 +1247,8 @@ Configure the required environment variables.
 ---
 
 # Development
+
+The commands below assume the corresponding app scripts and dependencies are present in the workspace. Start MongoDB separately before running API flows that require database connectivity.
 
 Run the web application:
 
@@ -1235,10 +1310,23 @@ Tests
 └── Realtime
 ```
 
-Run tests:
+Run all workspace tests:
 
 ```bash
 pnpm test
+```
+
+Run backend API tests (the current automated suite is designed to run without a live production database; request/service tests use in-memory repositories and Mongoose model behavior is tested separately):
+
+```bash
+pnpm --filter @trello/api test
+```
+
+Run shared validation and config tests:
+
+```bash
+pnpm --filter @trello/validation test
+pnpm --filter @trello/config test
 ```
 
 ---
@@ -1257,7 +1345,7 @@ Unit tests verify:
 
 ## Integration Tests
 
-Integration tests verify complete API behavior:
+The current API suite includes authentication and backend-foundation coverage. Request/service tests use in-memory repositories, so they verify application behavior without proving live MongoDB persistence. The following feature areas are the intended integration-test scope as their modules are implemented:
 
 ```text
 Authentication
@@ -1269,6 +1357,8 @@ Cards
 Comments
 Notifications
 ```
+
+Live database integration tests should be added for repository operations, indexes, TTL expiry, atomic refresh-token rotation, and concurrent refresh/reuse scenarios.
 
 ---
 
@@ -1336,7 +1426,7 @@ Prettier
 
 # Docker
 
-Docker is used for containerization.
+Docker is part of the planned deployment architecture. Use the commands below only after the Dockerfiles and Compose configuration in Phase 18 have been implemented; the presence of these instructions does not imply that a working deployment is already available.
 
 Conceptually:
 
@@ -1397,7 +1487,7 @@ docker compose logs -f
 
 # Nginx
 
-Nginx acts as the reverse proxy.
+Nginx is the planned reverse proxy for the production deployment. Its configuration and routing are tracked in Phase 19.
 
 ```text
 Internet
@@ -1429,7 +1519,7 @@ Nginx is responsible for:
 
 # CI/CD
 
-GitHub Actions handles automated workflows.
+GitHub Actions is the planned CI/CD platform. The workflow outline below describes the target pipeline; only workflows that actually exist under `.github/workflows/` should be considered active. Implementation is tracked in Phase 20.
 
 ```text
 Git Push
@@ -1529,30 +1619,31 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Overall Progress
 
-| Area                    | Status         |
-| ----------------------- | -------------- |
-| Repository Foundation   | 🟢 Completed   |
-| Workspace Architecture  | 🟢 Completed   |
-| Shared Packages         | 🟡 In Progress |
-| API Foundation          | 🟡 In Progress |
-| Web Foundation          | 🟡 In Progress |
-| Authentication          | ⬜ Not Started  |
-| Authorization           | ⬜ Not Started  |
-| Organizations           | ⬜ Not Started  |
-| Members                 | ⬜ Not Started  |
-| Boards                  | ⬜ Not Started  |
-| Lists                   | ⬜ Not Started  |
-| Cards                   | ⬜ Not Started  |
-| Comments                | ⬜ Not Started  |
-| Labels                  | ⬜ Not Started  |
-| Notifications           | ⬜ Not Started  |
-| Activity                | ⬜ Not Started  |
-| Real-Time Collaboration | ⬜ Not Started  |
-| Testing                 | 🟡 In Progress |
-| Docker                  | 🟡 In Progress |
-| Nginx                   | 🟡 In Progress |
-| CI/CD                   | 🟡 In Progress |
-| Production Deployment   | ⬜ Not Started  |
+| Area                    | Status                                      |
+| ----------------------- | ------------------------------------------- |
+| Repository Foundation   | 🟢 Completed                                |
+| Workspace Architecture  | 🟢 Completed                                |
+| Shared Packages         | 🟢 Completed (phase-level report)           |
+| API Foundation          | 🟢 Completed (phase-level report)           |
+| Web Foundation          | 🟡 In Progress (initial smoke test exists)  |
+| Backend Authentication  | 🟡 Implemented; live MongoDB verification pending |
+| Frontend Authentication | ⬜ Not Started                              |
+| Authorization           | ⬜ Not Started                              |
+| Organizations           | ⬜ Not Started                              |
+| Members                 | ⬜ Not Started                              |
+| Boards                  | ⬜ Not Started                              |
+| Lists                   | ⬜ Not Started                              |
+| Cards                   | ⬜ Not Started                              |
+| Comments                | ⬜ Not Started                              |
+| Labels                  | ⬜ Not Started                              |
+| Notifications           | ⬜ Not Started                              |
+| Activity                | ⬜ Not Started                              |
+| Real-Time Collaboration | ⬜ Not Started                              |
+| Automated Testing       | 🟡 In Progress (baseline suite exists)      |
+| Docker                  | 🟡 In Progress (deployment readiness not verified) |
+| Nginx                   | 🟡 In Progress (deployment readiness not verified) |
+| CI/CD                   | 🟡 In Progress (workflow readiness not verified) |
+| Production Deployment   | ⬜ Not Started                              |
 
 ---
 
@@ -1592,97 +1683,150 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 1 — Shared Packages
 
+> **Status:** Foundational shared-package work is reported complete. The remaining unchecked domain-specific contracts (for example, organization/board/list/card/comment and realtime types/schemas) are intentionally deferred until their corresponding feature phases require them.
+
 ## Config
 
 * [x] Create config package
-* [ ] Environment validation
-* [ ] Development configuration
-* [ ] Production configuration
-* [ ] Configuration tests
+* [x] Environment validation
+* [x] Development configuration
+* [x] Production configuration
+* [x] Configuration tests
 
 ## Types
 
 * [x] Create types package
-* [ ] Common API types
-* [ ] Response types
-* [ ] Pagination types
-* [ ] Authentication types
-* [ ] Domain types
-* [ ] Realtime event types
+* [x] Common API types
+* [x] Response types
+* [x] Pagination types
+* [x] Authentication types
+* [ ] Additional domain types for future feature modules
+* [ ] Realtime event types (planned with Phase 15)
 
 ## Validation
 
 * [x] Create validation package
-* [ ] Shared Zod schemas
-* [ ] Authentication schemas
-* [ ] Organization schemas
-* [ ] Board schemas
-* [ ] List schemas
-* [ ] Card schemas
-* [ ] Comment schemas
-* [ ] Validation tests
+* [x] Shared Zod schema infrastructure
+* [x] Authentication schemas
+* [ ] Organization schemas (planned with Phase 6)
+* [ ] Board schemas (planned with Phase 8)
+* [ ] List schemas (planned with Phase 9)
+* [ ] Card schemas (planned with Phase 10)
+* [ ] Comment schemas (planned with Phase 11)
+* [x] Validation tests
 
 ---
 
 # Phase 2 — Backend Foundation
 
-* [ ] Express application
-* [ ] Server entry point
-* [ ] Environment configuration
-* [ ] Database connection
-* [ ] Health endpoint
-* [ ] Error middleware
-* [ ] Not-found middleware
-* [ ] Rate limiting
-* [ ] CORS
-* [ ] Helmet
-* [ ] Logging
-* [ ] Database indexes
-* [ ] Database seed infrastructure
-* [ ] API error utility
-* [ ] Async handler
-* [ ] Pagination utility
-* [ ] Graceful shutdown
+> **Status:** Backend foundation is reported complete at the phase level. The checklist below records the foundation capabilities included in that milestone. Database-backed behavior that was not exercised against a live MongoDB instance must still be treated as pending runtime verification.
+
+* [x] Express application
+* [x] Server entry point
+* [x] Environment configuration
+* [x] Database connection setup
+* [x] Health endpoint
+* [x] Error middleware
+* [x] Not-found middleware
+* [x] Rate limiting
+* [x] CORS
+* [x] Helmet
+* [x] Logging
+* [x] Database index definitions
+* [x] Database seed infrastructure
+* [x] API error utility
+* [x] Async handler
+* [x] Pagination utility
+* [x] Graceful shutdown
 
 ---
 
-# Phase 3 — Frontend Foundation
+# Phase 3 — Backend Authentication
 
-* [ ] React application
+> **Status:** Backend authentication implementation and automated checks are complete according to the latest implementation report. Live MongoDB repository/integration verification remains outstanding. This phase covers backend authentication only; frontend authentication is part of Phase 4.
+
+## User and Authentication Modules
+
+* [x] User model and normalized identity fields
+* [x] Unique email and username constraints/index definitions
+* [x] Password hash excluded from default user queries
+* [x] Sanitized user serialization
+* [x] Registration
+* [x] Login
+* [x] Password hashing and verification with bcrypt
+* [x] Dummy password verification for unknown email addresses
+* [x] Access JWT signing and verification
+* [x] Refresh JWT signing and verification
+* [x] Separate access and refresh secrets
+* [x] HS256 algorithm restriction
+* [x] Token purpose, expiry, issuer/audience validation support
+* [x] Refresh-token SHA-256 hash persistence implementation
+* [x] Refresh-token rotation and token-family revocation implementation
+* [x] Logout and refresh-cookie clearing
+* [x] Authentication middleware and typed `req.user`
+* [x] Authentication request validation
+* [x] Authentication error handling
+* [x] Authentication-specific rate limiting
+* [x] Pino sensitive-field redaction
+
+## Routes
+
+* [x] `POST /api/v1/auth/register`
+* [x] `POST /api/v1/auth/login`
+* [x] `POST /api/v1/auth/refresh`
+* [x] `POST /api/v1/auth/logout`
+* [x] `GET /api/v1/auth/me`
+
+## Automated Tests and Workspace Checks
+
+* [x] Registration tests
+* [x] Login tests
+* [x] Invalid-credentials tests
+* [x] JWT tests
+* [x] Protected-route tests
+* [x] Authentication and backend API test suite
+* [x] `pnpm format:check`
+* [x] `pnpm lint`
+* [x] `pnpm build`
+* [x] `pnpm typecheck`
+* [x] `pnpm test`
+
+## Runtime Verification Still Required
+
+* [ ] Run repository tests against a live MongoDB instance
+* [ ] Verify actual persistence and unique indexes in MongoDB
+* [ ] Verify TTL expiration behavior using MongoDB
+* [ ] Verify atomic refresh-token rotation under concurrent requests
+* [ ] Verify reuse detection and token-family revocation against MongoDB
+* [ ] Verify logout invalidation against MongoDB
+
+> The latest reported test totals are: `@trello/config` — 7 passed; `@trello/validation` — 18 passed; `@trello/api` — 50 passed; `@trello/web` — 1 smoke test passed. The current automated suite uses in-memory repositories for API request/service behavior, with Mongoose schema/index/transform tests separately. A successful in-memory test run is not equivalent to live database integration testing.
+
+---
+
+# Phase 4 — Frontend Foundation and Authentication Integration
+
+> **Status:** Upcoming. The initial web smoke test exists; the complete frontend application foundation and authentication integration remain to be implemented.
+
+## Frontend Foundation
+
+* [ ] React application structure
 * [ ] Vite configuration
 * [ ] TypeScript configuration
 * [ ] React Router
 * [ ] TanStack Query
 * [ ] Axios client
-* [ ] Socket.IO client
+* [ ] Socket.IO client integration (connection/auth flow is part of the later realtime phase)
 * [ ] Auth provider
 * [ ] Query provider
-* [ ] Socket provider
+* [ ] Socket provider (wire-up when realtime is implemented)
 * [ ] Application router
 * [ ] Shared UI components
 * [x] Initial web smoke test
 * [ ] Complete Vitest configuration
 * [ ] React Testing Library configuration
 
----
-
-# Phase 4 — Authentication
-
-## Backend
-
-* [ ] User model
-* [ ] Registration
-* [ ] Login
-* [ ] Password hashing
-* [ ] Password verification
-* [ ] JWT access token
-* [ ] JWT refresh token
-* [ ] Authentication middleware
-* [ ] Logout
-* [ ] Authentication validation
-* [ ] Authentication error handling
-
-## Frontend
+## Authentication UI and Client Integration
 
 * [ ] Login page
 * [ ] Signup page
@@ -1690,18 +1834,23 @@ The implementation tracker is the **source of truth for project progress**.
 * [ ] Signup form
 * [ ] Authentication state
 * [ ] Protected routes
-* [ ] Logout
-* [ ] Token handling
-* [ ] Authentication errors
-
-## Tests
-
-* [ ] Registration tests
-* [ ] Login tests
-* [ ] Invalid credentials tests
-* [ ] JWT tests
-* [ ] Protected route tests
+* [ ] Logout flow
+* [ ] Access-token handling
+* [ ] Refresh-cookie request handling (`withCredentials` and credentialed CORS)
+* [ ] Authentication error handling
+* [ ] Restore authenticated session using `/api/v1/auth/refresh` and `/api/v1/auth/me`
 * [ ] Frontend authentication tests
+
+## Integration Acceptance Checks
+
+* [ ] Register from the frontend
+* [ ] Log in from the frontend
+* [ ] Load the authenticated user on refresh/reload
+* [ ] Handle expired access tokens through refresh flow
+* [ ] Log out and confirm refresh session invalidation
+* [ ] Handle 401/validation/rate-limit responses cleanly
+
+---
 
 ---
 
@@ -2260,7 +2409,7 @@ Future:
 
 # Definition of Done
 
-A task should not be marked complete merely because the code compiles.
+A task should not be marked complete merely because the code compiles. For infrastructure-dependent behavior, include verification in the actual target runtime (for example, MongoDB-backed repository tests rather than only in-memory tests).
 
 A task is complete when applicable:
 
@@ -2319,6 +2468,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-09-14 | Architecture | Established feature-based modular monolith             | 🟢     |
 | 2026-09-14 | Architecture | Defined RBAC and resource-level authorization          | 🟢     |
 | 2026-12-03 | Phase 0      | Stabilized composite TS, ESLint, env, and Docker/Nginx | 🟢     |
+| 2026-12-04 | Phase 3      | Implemented backend authentication system and automated tests | 🟢     |
+| 2026-12-04 | Verification | Recorded live MongoDB repository/TTL/concurrency checks as pending | 🟡 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2326,38 +2477,50 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-The active development focus should remain limited to the current implementation stage.
+The next implementation stage is Phase 4. Do not begin authorization or workspace CRUD modules until the frontend foundation and authentication integration have a stable baseline, unless a deliberate dependency-driven change is documented.
 
 ```text
 Current Focus
 │
-├── Workspace Foundation
-├── API Foundation
-└── Web Foundation
+├── Phase 3 — Backend Authentication
+│   └── Implemented; live MongoDB verification remains
+│
+├── Phase 4 — Frontend Foundation & Authentication Integration
+│   └── Next implementation phase
+│
+└── Phase 5 — Authorization
+    └── Planned after the frontend authentication baseline
 ```
 
-When a phase is completed, update this section to identify the next active phase.
+Update this section whenever the active phase changes.
 
 ---
 
 # Security
 
-Security is treated as a first-class architectural concern.
+Security is treated as a first-class architectural concern. The controls below distinguish current backend protections from planned authorization and realtime protections.
 
-The application includes:
+The security design covers the following controls. Current implementation status is intentionally split:
 
-* JWT authentication
-* Password hashing
-* Request validation
-* RBAC
-* Resource-level policies
-* Authorization middleware
-* Socket authorization
-* CORS
-* HTTP security headers
-* Rate limiting
-* Environment-based secrets
-* Centralized error handling
+**Implemented in the backend foundation/authentication work:**
+
+* JWT authentication (access and refresh tokens)
+* Password hashing and verification
+* Authentication request validation
+* Authentication middleware
+* Authentication-specific rate limiting
+* CORS configuration and HTTP security headers in the API foundation
+* Environment-based secrets and validation
+* Centralized API error handling
+* Sensitive-field redaction in application logging
+
+**Planned, not yet implemented:**
+
+* RBAC for organization and board roles
+* Resource-level policies and authorization middleware
+* Membership/ownership enforcement and IDOR tests
+* Socket authentication and authorization
+* Permission-aware frontend behavior
 
 ---
 
@@ -2461,7 +2624,7 @@ Architecture diagrams may be written using Mermaid.
 
 # Production Launch Checklist
 
-Before the first production release:
+This is a release gate, not a statement of current readiness. Every item must be verified before the first production release:
 
 ## Application
 
@@ -2584,6 +2747,8 @@ The final project license will be added once the repository license is finalized
 ---
 
 # Project Summary
+
+The following summarizes the **target product stack and architecture**, not a list of features already shipped. See the implementation tracker for current status.
 
 ```text
 TRELLO

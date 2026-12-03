@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i;
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const USERNAME_REGEX = /^[a-z0-9][a-z0-9_.-]{1,28}[a-z0-9]$/;
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
 export function trimmedString(field: string, min: number, max: number) {
@@ -36,6 +37,17 @@ export const passwordSchema = z
   .max(128, 'Password must be at most 128 characters');
 
 export const personNameSchema = trimmedString('Name', 1, 100);
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, 'Username must be at least 3 characters')
+  .max(30, 'Username must be at most 30 characters')
+  .regex(
+    USERNAME_REGEX,
+    'Username must contain only lowercase letters, numbers, dots, underscores, or hyphens and start/end with a letter or number',
+  );
 
 export const slugSchema = z
   .string()

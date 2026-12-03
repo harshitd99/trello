@@ -84,6 +84,9 @@ export const envSchema = z
         'JWT_REFRESH_EXPIRES_IN must be a valid duration (e.g. 15m, 1h, 7d)',
       )
       .default('7d'),
+    JWT_ISSUER: z.string().trim().min(1, 'JWT_ISSUER must not be empty').optional(),
+    JWT_AUDIENCE: z.string().trim().min(1, 'JWT_AUDIENCE must not be empty').optional(),
+    BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
     CORS_ORIGIN: z.string().trim().min(1).optional(),
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   })
@@ -124,6 +127,14 @@ export const envSchema = z
           code: 'custom',
           path: ['JWT_REFRESH_SECRET'],
           message: 'JWT_REFRESH_SECRET must not use a placeholder value in production',
+        });
+      }
+
+      if (data.BCRYPT_SALT_ROUNDS < 10) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['BCRYPT_SALT_ROUNDS'],
+          message: 'BCRYPT_SALT_ROUNDS must be at least 10 in production',
         });
       }
 

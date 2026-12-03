@@ -18,6 +18,7 @@ export {
   loadConfig,
   resetConfigCache,
   type AppConfig,
+  type AuthConfig,
   type CorsConfig,
   type DatabaseConfig,
   type JwtConfig,

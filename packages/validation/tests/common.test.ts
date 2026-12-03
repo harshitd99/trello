@@ -7,6 +7,7 @@ import {
   paginationQuerySchema,
   passwordSchema,
   slugSchema,
+  usernameSchema,
 } from '../src/index.js';
 
 const VALID_ID = '507f1f77bcf86cd799439011';
@@ -39,6 +40,14 @@ describe('@trello/validation common schemas', () => {
     expect(() => slugSchema.parse('a')).toThrow();
     expect(() => slugSchema.parse('-leading-dash')).toThrow();
     expect(() => slugSchema.parse('invalid_slug')).toThrow();
+  });
+
+  it('validates and normalizes usernames', () => {
+    expect(usernameSchema.parse('  Alice.Dev_01  ')).toBe('alice.dev_01');
+    expect(() => usernameSchema.parse('ab')).toThrow();
+    expect(() => usernameSchema.parse('-alice')).toThrow();
+    expect(() => usernameSchema.parse('alice.')).toThrow();
+    expect(() => usernameSchema.parse('alice space')).toThrow();
   });
 
   it('validates 6-digit hex colors', () => {

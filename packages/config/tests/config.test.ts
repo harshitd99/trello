@@ -185,4 +185,24 @@ describe('@trello/config', () => {
       process.env = originalEnv;
     }
   });
+
+  it('validates optional JWT issuer/audience and bcrypt salt round constraints', () => {
+    const config = loadConfig({
+      ...DEV_ENV,
+      JWT_ISSUER: 'trello-api',
+      JWT_AUDIENCE: 'trello-web',
+      BCRYPT_SALT_ROUNDS: '10',
+    });
+
+    expect(config.jwt.issuer).toBe('trello-api');
+    expect(config.jwt.audience).toBe('trello-web');
+    expect(config.auth.bcryptSaltRounds).toBe(10);
+
+    expect(() =>
+      parseEnv({
+        ...PROD_ENV,
+        BCRYPT_SALT_ROUNDS: '8',
+      }),
+    ).toThrow(/at least 10 in production/);
+  });
 });

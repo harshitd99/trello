@@ -1,7 +1,11 @@
 export { createCorsMiddleware } from './cors.js';
 export { createErrorHandlerMiddleware } from './error-handler.js';
 export { notFoundMiddleware } from './not-found.js';
-export { createRateLimitMiddleware, type RateLimitMiddlewareOptions } from './rate-limit.js';
+export {
+  createAuthRateLimitMiddleware,
+  createRateLimitMiddleware,
+  type RateLimitMiddlewareOptions,
+} from './rate-limit.js';
 export {
   createRequestIdMiddleware,
   getRequestId,

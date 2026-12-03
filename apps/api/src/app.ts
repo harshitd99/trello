@@ -11,6 +11,7 @@ import {
   notFoundMiddleware,
   type RateLimitMiddlewareOptions,
 } from './middleware/index.js';
+import type { AuthModuleOptions } from './modules/auth/index.js';
 import { registerRoutes } from './routes/index.js';
 
 export interface CreateAppOptions {
@@ -18,6 +19,8 @@ export interface CreateAppOptions {
   logger?: Logger;
   checkDatabaseReadiness?: () => Promise<boolean>;
   rateLimit?: RateLimitMiddlewareOptions;
+  authRateLimit?: RateLimitMiddlewareOptions;
+  auth?: AuthModuleOptions;
   trustProxy?: boolean | number | string;
 }
 
@@ -41,7 +44,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(createRateLimitMiddleware(options.rateLimit));
 
   registerRoutes(app, {
+    config,
+    logger,
     checkDatabaseReadiness: options.checkDatabaseReadiness,
+    auth: options.auth,
+    authRateLimit: options.authRateLimit,
   });
 
   app.use(notFoundMiddleware);
