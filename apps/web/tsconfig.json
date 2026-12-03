@@ -6,14 +6,18 @@
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "Bundler",
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "emitDeclarationOnly": true,
+    "outDir": ".tsc",
+    "tsBuildInfoFile": ".tsc/.tsbuildinfo",
     "moduleDetection": "force",
-    "noEmit": true,
     "jsx": "react-jsx",
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src"]
+  "references": [{ "path": "../../packages/types" }, { "path": "../../packages/validation" }],
+  "include": ["src", "tests"]
 }

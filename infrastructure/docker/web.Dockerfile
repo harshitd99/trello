@@ -13,8 +13,9 @@ COPY packages/types/package.json packages/types/package.json
 COPY packages/validation/package.json packages/validation/package.json
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm --filter @trello/web build
+RUN pnpm --filter @trello/web... build
 
 FROM nginx:alpine
+COPY infrastructure/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

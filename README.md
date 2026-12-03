@@ -1104,16 +1104,21 @@ Example:
 
 ```env
 NODE_ENV=development
-
-PORT=5000
+PORT=4000
+HOST=0.0.0.0
 
 MONGODB_URI=mongodb://localhost:27017/trello
 
-JWT_ACCESS_SECRET=your_access_secret
-JWT_REFRESH_SECRET=your_refresh_secret
+JWT_ACCESS_SECRET=replace-with-at-least-16-char-access-secret
+JWT_ACCESS_EXPIRES_IN=15m
+JWT_REFRESH_SECRET=replace-with-at-least-16-char-refresh-secret
+JWT_REFRESH_EXPIRES_IN=7d
 
-CLIENT_URL=http://localhost:5173
+CORS_ORIGIN=http://localhost:5173
+LOG_LEVEL=info
 ```
+
+Local development loads the root `.env` file via Node's native `--env-file-if-exists=../../.env` flag in `@trello/api`'s `dev` script (`tsx watch --env-file-if-exists=../../.env src/server.ts`). Docker Compose injects `.env` via `env_file`, and production deployments must inject environment variables directly (with an explicit non-localhost `CORS_ORIGIN`).
 
 Never commit `.env`.
 
@@ -1528,7 +1533,7 @@ The implementation tracker is the **source of truth for project progress**.
 | ----------------------- | -------------- |
 | Repository Foundation   | 🟢 Completed   |
 | Workspace Architecture  | 🟢 Completed   |
-| Shared Packages         | 🟢 Completed   |
+| Shared Packages         | 🟡 In Progress |
 | API Foundation          | 🟡 In Progress |
 | Web Foundation          | 🟡 In Progress |
 | Authentication          | ⬜ Not Started  |
@@ -1544,9 +1549,9 @@ The implementation tracker is the **source of truth for project progress**.
 | Activity                | ⬜ Not Started  |
 | Real-Time Collaboration | ⬜ Not Started  |
 | Testing                 | 🟡 In Progress |
-| Docker                  | ⬜ Not Started  |
-| Nginx                   | ⬜ Not Started  |
-| CI/CD                   | ⬜ Not Started  |
+| Docker                  | 🟡 In Progress |
+| Nginx                   | 🟡 In Progress |
+| CI/CD                   | 🟡 In Progress |
 | Production Deployment   | ⬜ Not Started  |
 
 ---
@@ -2313,6 +2318,7 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-09-14 | Testing      | Added initial web smoke test                           | 🟢     |
 | 2026-09-14 | Architecture | Established feature-based modular monolith             | 🟢     |
 | 2026-09-14 | Architecture | Defined RBAC and resource-level authorization          | 🟢     |
+| 2026-12-03 | Phase 0      | Stabilized composite TS, ESLint, env, and Docker/Nginx | 🟢     |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 

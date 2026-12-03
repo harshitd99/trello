@@ -3,7 +3,7 @@ services:
     image: mongo:8
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - '27017:27017'
     volumes:
       - mongodb_data:/data/db
 
@@ -17,7 +17,7 @@ services:
     depends_on:
       - mongodb
     ports:
-      - "4000:4000"
+      - '4000:4000'
 
   web:
     build:
@@ -27,7 +27,7 @@ services:
     depends_on:
       - api
     ports:
-      - "80:80"
+      - '80:80'
 
 volumes:
   mongodb_data:
