@@ -1,43 +1,51 @@
-import express, { type Express, type Request, type Response } from 'express';
+import express, { type Express } from 'express';
 import helmet from 'helmet';
-import cors from 'cors';
-import rateLimit from 'express-rate-limit';
+import type { Logger } from 'pino';
+import { createLogger, initializeConfig, type AppConfig } from './config/index.js';
+import {
+  createCorsMiddleware,
+  createErrorHandlerMiddleware,
+  createRateLimitMiddleware,
+  createRequestIdMiddleware,
+  createRequestLoggerMiddleware,
+  notFoundMiddleware,
+  type RateLimitMiddlewareOptions,
+} from './middleware/index.js';
+import { registerRoutes } from './routes/index.js';
 
-export const app: Express = express();
-
-app.disable('x-powered-by');
-
-app.use(helmet());
-
-const corsOrigin =
-  process.env.CORS_ORIGIN ??
-  (process.env.NODE_ENV === 'production' ? false : 'http://localhost:5173');
-
-app.use(
-  cors({
-    origin: corsOrigin,
-    credentials: true,
-  }),
-);
-app.use(express.json({ limit: '1mb' }));
-app.use(express.urlencoded({ extended: true }));
-
-app.use(
-  rateLimit({
-    windowMs: 60 * 1000,
-    limit: 100,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-  }),
-);
-
-function handleHealth(_req: Request, res: Response): void {
-  res.status(200).json({
-    success: true,
-    service: 'api',
-    status: 'ok',
-  });
+export interface CreateAppOptions {
+  config?: AppConfig;
+  logger?: Logger;
+  checkDatabaseReadiness?: () => Promise<boolean>;
+  rateLimit?: RateLimitMiddlewareOptions;
+  trustProxy?: boolean | number | string;
 }
 
-app.get('/health', handleHealth);
-app.get('/api/v1/health', handleHealth);
+/**
+ * Builds and configures the Express application without starting an HTTP listener.
+ */
+export function createApp(options: CreateAppOptions = {}): Express {
+  const config = options.config ?? initializeConfig();
+  const logger = options.logger ?? createLogger(config);
+  const app = express();
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', options.trustProxy ?? (config.isProduction ? 1 : false));
+
+  app.use(createRequestIdMiddleware());
+  app.use(createRequestLoggerMiddleware(logger));
+  app.use(helmet());
+  app.use(createCorsMiddleware(config.cors));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+  app.use(createRateLimitMiddleware(options.rateLimit));
+
+  registerRoutes(app, {
+    checkDatabaseReadiness: options.checkDatabaseReadiness,
+  });
+
+  app.use(notFoundMiddleware);
+  app.use(createErrorHandlerMiddleware(logger));
+
+  return app;
+}

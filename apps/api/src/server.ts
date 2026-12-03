@@ -1,19 +1,222 @@
-import { createServer } from 'node:http';
-import { app } from './app.js';
+import { realpathSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Express } from 'express';
+import type { Logger } from 'pino';
+import { createApp } from './app.js';
+import {
+  createLogger,
+  EnvValidationError,
+  initializeConfig,
+  type AppConfig,
+} from './config/index.js';
+import {
+  connectDatabase,
+  disconnectDatabase,
+  type ConnectDatabaseOptions,
+  type DisconnectDatabaseOptions,
+} from './database/index.js';
 
-const port = Number(process.env.PORT ?? 4000);
-const host = process.env.HOST ?? '0.0.0.0';
+const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10000;
 
-const server = createServer(app);
+export interface StartServerOptions {
+  config?: AppConfig;
+  logger?: Logger;
+  connectDb?: (options: ConnectDatabaseOptions) => Promise<void>;
+  disconnectDb?: (options: DisconnectDatabaseOptions) => Promise<void>;
+  checkDatabaseReadiness?: () => Promise<boolean>;
+  shutdownTimeoutMs?: number;
+}
 
-server.listen(port, host, () => {
-  console.log(`API listening on http://${host}:${port}`);
-});
+export interface StartedServer {
+  app: Express;
+  server: Server;
+  config: AppConfig;
+  logger: Logger;
+  shutdown: (signal?: string) => Promise<void>;
+}
 
-process.on('SIGTERM', () => {
-  server.close(() => process.exit(0));
-});
+function listenServer(server: Server, port: number, host: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error) => {
+      server.off('listening', onListening);
+      reject(error);
+    };
+    const onListening = () => {
+      server.off('error', onError);
+      resolve();
+    };
 
-process.on('SIGINT', () => {
-  server.close(() => process.exit(0));
-});
+    server.once('error', onError);
+    server.once('listening', onListening);
+    server.listen(port, host);
+  });
+}
+
+function closeHttpServer(server: Server, timeoutMs: number): Promise<void> {
+  if (!server.listening) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      server.closeAllConnections?.();
+      reject(new Error(`HTTP server shutdown timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+
+    server.close((error) => {
+      clearTimeout(timer);
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve();
+    });
+  });
+}
+
+/**
+ * Initializes infrastructure, connects to MongoDB, and starts the HTTP server.
+ */
+export async function startServer(options: StartServerOptions = {}): Promise<StartedServer> {
+  const config = options.config ?? initializeConfig();
+  const logger = options.logger ?? createLogger(config);
+  const connectDb = options.connectDb ?? connectDatabase;
+  const disconnectDb = options.disconnectDb ?? disconnectDatabase;
+  const shutdownTimeoutMs = options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS;
+
+  await connectDb({
+    uri: config.database.uri,
+    logger,
+  });
+
+  const app = createApp({
+    config,
+    logger,
+    checkDatabaseReadiness: options.checkDatabaseReadiness,
+  });
+
+  const server = createServer(app);
+
+  try {
+    await listenServer(server, config.server.port, config.server.host);
+  } catch (error) {
+    await disconnectDb({ logger }).catch(() => undefined);
+    throw error;
+  }
+
+  logger.info(
+    {
+      host: config.server.host,
+      port: config.server.port,
+      env: config.env,
+    },
+    'API server listening',
+  );
+
+  let shutdownPromise: Promise<void> | undefined;
+
+  const shutdown = (signal = 'MANUAL'): Promise<void> => {
+    if (shutdownPromise) {
+      return shutdownPromise;
+    }
+
+    shutdownPromise = (async () => {
+      logger.info({ signal }, 'Graceful shutdown initiated');
+
+      let closeError: unknown;
+      try {
+        await closeHttpServer(server, shutdownTimeoutMs);
+      } catch (error) {
+        closeError = error;
+        logger.error({ err: error }, 'Error closing HTTP server');
+      }
+
+      try {
+        await disconnectDb({ logger });
+      } catch (error) {
+        closeError ??= error;
+      }
+
+      if (closeError) {
+        throw closeError;
+      }
+
+      logger.info({ signal }, 'Graceful shutdown complete');
+    })();
+
+    return shutdownPromise;
+  };
+
+  return {
+    app,
+    server,
+    config,
+    logger,
+    shutdown,
+  };
+}
+
+function isMainModule(): boolean {
+  const entryPath = process.argv[1];
+  if (!entryPath) {
+    return false;
+  }
+
+  try {
+    return realpathSync(path.resolve(entryPath)) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+async function bootstrap(): Promise<void> {
+  let started: StartedServer | undefined;
+
+  try {
+    started = await startServer();
+  } catch (error) {
+    if (error instanceof EnvValidationError) {
+      process.stderr.write(`${error.message}\n`);
+    } else {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`Failed to start API server: ${message}\n`);
+    }
+    process.exit(1);
+  }
+
+  const handleSignal = (signal: string) => {
+    void started
+      ?.shutdown(signal)
+      .then(() => {
+        process.exit(0);
+      })
+      .catch(() => {
+        process.exit(1);
+      });
+  };
+
+  process.on('SIGTERM', () => handleSignal('SIGTERM'));
+  process.on('SIGINT', () => handleSignal('SIGINT'));
+
+  process.on('unhandledRejection', (reason) => {
+    started?.logger.fatal({ err: reason }, 'Unhandled promise rejection');
+    void started
+      ?.shutdown('unhandledRejection')
+      .catch(() => undefined)
+      .finally(() => process.exit(1));
+  });
+
+  process.on('uncaughtException', (error) => {
+    started?.logger.fatal({ err: error }, 'Uncaught exception');
+    void started
+      ?.shutdown('uncaughtException')
+      .catch(() => undefined)
+      .finally(() => process.exit(1));
+  });
+}
+
+if (isMainModule()) {
+  void bootstrap();
+}
