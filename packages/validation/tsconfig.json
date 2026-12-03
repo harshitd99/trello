@@ -15,6 +15,7 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/.tsbuildinfo"
   },
+  "references": [{ "path": "../types" }],
   "include": ["src/**/*.ts"],
   "exclude": ["dist", "node_modules"]
 }
