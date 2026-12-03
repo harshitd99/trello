@@ -70,7 +70,7 @@ Use the implementation tracker as the authoritative progress record:
 * **Planned** means it is part of the target design but has not yet been implemented.
 * **Pending verification** means implementation exists, but an important runtime or integration condition has not yet been demonstrated.
 
-The current milestone report records Phases 0–4 as implemented at the code and automated-test level (with live MongoDB repository/runtime verification and live browser-to-API integration verification pending against a running MongoDB instance). Phase 5 (Authorization) is the next implementation stage.
+The current milestone report records Phases 0–5 as implemented at the code and automated-test level (with live MongoDB repository/runtime verification and live browser-to-API integration verification pending against a running MongoDB instance, and domain CRUD modules wired to the authorization layer starting in Phase 6). Phase 6 (Organizations) is the next implementation stage.
 
 ---
 
@@ -691,7 +691,7 @@ Planned feature modules (`organizations`, `members`, `boards`, `lists`, `cards`,
 
 # Backend Architecture
 
-The following is the target backend structure. The authentication and user modules are the currently implemented feature area; other modules remain planned until their phases are completed.
+The following is the target backend structure. The authentication (`auth/`, `users/`) and authorization (`authorization/`) modules are implemented; the remaining domain feature modules (`organizations`, `members`, `boards`, `lists`, `cards`, `comments`, `labels`, `notifications`, `activity`) remain planned for Phases 6–14.
 
 ```text
 apps/api/src/
@@ -718,12 +718,16 @@ apps/api/src/
 │   └── activity/
 │
 ├── authorization/
-│   ├── permissions.ts
+│   ├── index.ts
+│   ├── types.ts
 │   ├── roles.ts
+│   ├── permissions.ts
 │   ├── permission.service.ts
 │   ├── authorization.middleware.ts
 │   │
 │   └── policies/
+│       ├── index.ts
+│       ├── shared.ts
 │       ├── organization.policy.ts
 │       ├── member.policy.ts
 │       ├── board.policy.ts
@@ -751,16 +755,18 @@ apps/api/src/
 
 # Authorization Architecture
 
-This section defines the intended authorization design. Organization/board roles, permissions, resource policies, and enforcement are planned for Phase 5; they must not be treated as implemented merely because the design is documented here.
+Phase 5 implements the centralized backend authorization system under `apps/api/src/authorization/`. Authorization is **deny-by-default**, evaluates permissions server-side against current membership records and resource hierarchies (never trusting client-supplied roles or stale JWT permission claims), and returns sanitized `401 Unauthorized` or `403 Forbidden` responses without leaking internal policy details.
 
-The authorization system uses:
+The authorization system combines:
 
 ```text
-RBAC
+RBAC (Organization & Board Roles)
 +
-Permissions
+Explicit Permission Constants
 +
-Resource-Level Policies
+Resource-Level Policies (Ownership, Boundaries & IDOR Protection)
++
+Express Middleware & Trusted Service Context Enforcement
 ```
 
 The conceptual relationship is:
@@ -768,82 +774,115 @@ The conceptual relationship is:
 ```text
 User
  │
- ├── Organization Membership
- │       │
- │       └── Organization Role
+ ├── Organization Membership (role: owner | admin | member | viewer)
  │
- └── Board Membership
-         │
-         └── Board Role
+ └── Board Membership (role: admin | member | viewer)
+        └── Requires active Organization Membership in board.organizationId
 ```
 
 ---
 
-## Roles
+## Roles & Hierarchy
 
-Example organization roles:
+### Organization Roles (`ORGANIZATION_ROLES`)
 
-```text
-Admin
-Member
-Viewer
-```
+| Role     | Rank | Capabilities & Constraints |
+| -------- | :--: | -------------------------- |
+| `owner`  |  4   | Full organization control (`organization:read/update/delete`), board creation, and management of `admin`/`member`/`viewer` memberships. Cannot be demoted/removed or duplicated via member management (ownership transfer is not supported). |
+| `admin`  |  3   | Read/update organization, create boards, and manage `member`/`viewer` memberships. Cannot delete the organization, modify/remove the `owner` or another `admin`, or promote anyone to `admin`/`owner`. |
+| `member` |  2   | Read organization and organization members, and create boards (`board:create`). Cannot update/delete the organization or manage organization members. |
+| `viewer` |  1   | Strictly read-only (`organization:read`, `member:read`). Cannot create boards or perform mutating operations on any board in the organization. |
 
-Example board roles:
+### Board Roles (`BOARD_ROLES`)
 
-```text
-Admin
-Member
-Viewer
-```
-
----
-
-## Permissions
-
-Permissions describe actions.
-
-```text
-organization:view
-organization:update
-organization:delete
-
-member:view
-member:add
-member:remove
-
-board:view
-board:create
-board:update
-board:delete
-
-list:create
-list:update
-list:delete
-
-card:create
-card:update
-card:delete
-card:move
-
-comment:create
-comment:update
-comment:delete
-```
+| Role     | Rank | Capabilities & Constraints |
+| -------- | :--: | -------------------------- |
+| `admin`  |  3   | Full board control (`board:read/update/delete/manage_members`), full list/card operations, and comment creation/moderation (`comment:delete` on any board comment, `comment:update` only on own comments). |
+| `member` |  2   | Read board, create/update/delete lists, create/update/delete/move/assign cards, create comments, and update/delete own comments. Cannot update/delete the board or manage board members. |
+| `viewer` |  1   | Strictly read-only (`board:read`, `list:read`, `card:read`, `comment:read`). |
 
 ---
 
-## Policies
+## Permissions & Role Matrix
 
-Policies answer whether a user can perform an operation against a particular resource.
+Explicit permission constants are defined in `apps/api/src/authorization/permissions.ts` (`PERMISSIONS`):
 
-```text
-organization.policy.ts
-member.policy.ts
-board.policy.ts
-list.policy.ts
-card.policy.ts
-comment.policy.ts
+### Organization-Scoped Permission Matrix
+
+| Permission              | `owner` | `admin` | `member` | `viewer` | Policy Constraints |
+| ----------------------- | :-----: | :-----: | :------: | :------: | ------------------ |
+| `organization:read`     |   ✅    |   ✅    |    ✅    |    ✅    | Active org membership required |
+| `organization:update`   |   ✅    |   ✅    |    ❌    |    ❌    | Active org membership required |
+| `organization:delete`   |   ✅    |   ❌    |    ❌    |    ❌    | Requires `role === 'owner'` and `organization.ownerId === actor.id` |
+| `member:read`           |   ✅    |   ✅    |    ✅    |    ✅    | Active org membership required |
+| `member:add`            |   ✅    |   ✅    |    ❌    |    ❌    | Target role must be strictly below actor rank; cannot assign `owner` or target self |
+| `member:update_role`    |   ✅    |   ✅    |    ❌    |    ❌    | Cannot target `owner`, self, or equal/higher role; cannot assign `owner` |
+| `member:remove`         |   ✅    |   ✅    |    ❌    |    ❌    | Cannot target `owner`, self, or equal/higher role |
+| `board:create`          |   ✅    |   ✅    |    ✅    |    ❌    | Active org membership required |
+
+### Board-Scoped Permission Matrix
+
+Every board-scoped permission requires **both** active `OrganizationMembership` in `board.organizationId` **and** `BoardMembership` on `board.id`. Organization `viewer` accounts remain strictly read-only across all organization boards regardless of board role.
+
+| Permission             | `admin` | `member` | `viewer` | Policy Constraints |
+| ---------------------- | :-----: | :------: | :------: | ------------------ |
+| `board:read`           |   ✅    |    ✅    |    ✅    | Org + Board membership required |
+| `board:update`         |   ✅    |    ❌    |    ❌    | Org (`!= viewer`) + Board `admin` |
+| `board:delete`         |   ✅    |    ❌    |    ❌    | Org (`!= viewer`) + Board `admin` |
+| `board:manage_members` |   ✅    |    ❌    |    ❌    | Target user must be an active member of `board.organizationId`; cannot self-modify |
+| `list:read`            |   ✅    |    ✅    |    ✅    | List must belong to `board.id` and `board.organizationId` |
+| `list:create`          |   ✅    |    ✅    |    ❌    | Org (`!= viewer`) + Board `admin` or `member` |
+| `list:update`          |   ✅    |    ✅    |    ❌    | List must belong to `board.id` and `board.organizationId` |
+| `list:delete`          |   ✅    |    ✅    |    ❌    | List must belong to `board.id` and `board.organizationId` |
+| `card:read`            |   ✅    |    ✅    |    ✅    | Card must belong to `board.id` and `board.organizationId` |
+| `card:create`          |   ✅    |    ✅    |    ❌    | Target list must belong to `board.id` and `board.organizationId` |
+| `card:update`          |   ✅    |    ✅    |    ❌    | Validates `card:assign` if `assigneeIds` are updated |
+| `card:delete`          |   ✅    |    ✅    |    ❌    | Card hierarchy integrity verified |
+| `card:move`            |   ✅    |    ✅    |    ❌    | Target list must belong to the same `board.id` and `board.organizationId` |
+| `card:assign`          |   ✅    |    ✅    |    ❌    | Assignees must belong to `board.organizationId` |
+| `comment:read`         |   ✅    |    ✅    |    ✅    | Comment and card hierarchy integrity verified |
+| `comment:create`       |   ✅    |    ✅    |    ❌    | Card hierarchy integrity verified |
+| `comment:update`       | Author  |  Author  |    ❌    | Only `comment.authorId === actor.id` may edit comment content |
+| `comment:delete`       |   ✅    |  Author  |    ❌    | Author may delete own comment; board `admin` may moderate any board comment |
+
+---
+
+## Organization & Board Access Rules
+
+* **Cross-Organization Isolation:** A user cannot read or mutate organizations, memberships, boards, lists, cards, or comments outside their active `OrganizationMembership`s.
+* **No Board Access by ID Alone:** Knowing a `boardId`, `listId`, `cardId`, or `commentId` never grants access. Board operations verify both active organization membership in `board.organizationId` and board membership on `board.id`.
+* **Board Membership Prerequisite:** Adding a user to a board requires that the target user already holds an active `OrganizationMembership` in `board.organizationId`.
+* **No Privilege Escalation or Self-Promotion:** Members cannot change their own role, admins cannot modify owners or other admins, and ownership cannot be granted or transferred through member management.
+* **Hierarchy Integrity (IDOR Protection):** Nested operations validate matching `organizationId`, `boardId`, `listId`, and `cardId` across entities (including cross-board `card:move` targets and cross-organization `assigneeIds`).
+
+---
+
+## Policies, Middleware & Service Enforcement
+
+* **Policies (`apps/api/src/authorization/policies/`):** Pure, unit-testable policy evaluators (`organization.policy.ts`, `member.policy.ts`, `board.policy.ts`, `list.policy.ts`, `card.policy.ts`, `comment.policy.ts`) returning structured `AuthorizationDecision` objects.
+* **Authorization Service (`permission.service.ts`):** `AuthorizationService` (aliased as `PermissionService`) loads resources and memberships via injected lookup repositories in parallel, evaluates policies, throws sanitized `401`/`403` `AppError`s on denial, and mints an immutable `AuthorizedContext` tracked in an internal `WeakSet`.
+* **Express Middleware (`authorization.middleware.ts`):** Compose after `authenticate` (never duplicating JWT logic):
+  * `requireAuthenticatedUser()`
+  * `authorizeOrganization(authzService, permission)`
+  * `authorizeOrganizationMember(authzService, permission)`
+  * `authorizeBoard(authzService, permission)`
+  * `authorizeBoardMember(authzService, action)`
+  * `authorizeList(authzService, permission)`
+  * `authorizeCard(authzService, permission)`
+  * `authorizeComment(authzService, permission)`
+  Attached context is available on `req.authorization` (`res.locals.authorization`).
+* **Service-Level Guard:** Domain services accept the trusted `AuthorizedContext` and call `assertAuthorizedContext(context, { actor, permission, ...resourceIds })` to prevent forged contexts or cross-resource reuse without performing redundant database queries (or call `authorizationService.authorize*(...)` directly when invoked outside HTTP middleware).
+
+Example route wiring:
+
+```ts
+router.patch(
+  '/boards/:boardId',
+  authenticate,
+  validateRequest({ params: boardIdParamsSchema, body: updateBoardBodySchema }),
+  authorizeBoard(authorizationService, PERMISSIONS.BOARD_UPDATE),
+  boardController.update,
+);
 ```
 
 ---
@@ -1383,20 +1422,28 @@ Live database integration tests should be added for repository operations, index
 
 ## Authorization Tests
 
-Authorization is tested independently.
+Authorization unit, policy, service-enforcement, and Express middleware integration tests live in `apps/api/tests/`:
 
-Important cases:
+* `apps/api/tests/authorization.roles-permissions.test.ts` — role hierarchies, role validation, and organization/board permission matrices
+* `apps/api/tests/authorization.policies.test.ts` — organization, member, board, board-member, list, card, and comment policies (including privilege escalation, self-promotion, ownership, and IDOR checks)
+* `apps/api/tests/authorization.service-middleware.test.ts` — `AuthorizationService`, `assertAuthorizedContext` service-level guards, query efficiency, and Express middleware HTTP `401`/`403` integration tests
+
+Run the authorization test files specifically:
+
+```bash
+pnpm --filter @trello/api exec vitest run tests/authorization.roles-permissions.test.ts tests/authorization.policies.test.ts tests/authorization.service-middleware.test.ts
+```
+
+Key verified behaviors:
 
 ```text
 Authorized user → succeeds
-
 Unauthorized user → 403
-
 Unauthenticated user → 401
-
-User accessing another organization's resource → denied
-
-User accessing another board → denied
+User accessing another organization's resource → denied (403)
+User accessing another board → denied (403)
+Privilege escalation / self-promotion → denied (403)
+Forged or mismatched service authorization context → denied (403)
 ```
 
 ---
@@ -1647,7 +1694,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Web Foundation          | 🟢 Completed (Phase 4 foundation; SocketProvider deferred to Phase 15) |
 | Backend Authentication  | 🟡 Implemented; live MongoDB verification pending |
 | Frontend Authentication | 🟡 Implemented; live browser-to-API/MongoDB verification pending |
-| Authorization           | ⬜ Not Started                              |
+| Authorization           | 🟢 Completed (roles, permissions, policies, service, middleware & automated tests; domain route/DB wiring in Phases 6–11) |
 | Organizations           | ⬜ Not Started                              |
 | Members                 | ⬜ Not Started                              |
 | Boards                  | ⬜ Not Started                              |
@@ -1875,50 +1922,52 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 5 — Authorization
 
+> **Status:** Authorization roles, permission matrices, resource-level policies, `AuthorizationService`, `assertAuthorizedContext` service-level guards, Express middleware, and automated unit/policy/middleware/integration tests are implemented using lookup repository ports and in-memory test fixtures. Concrete Mongoose repository implementations and domain HTTP route wiring are deferred to Phases 6–11.
+
 ## Roles
 
-* [ ] Organization roles
-* [ ] Board roles
-* [ ] Role hierarchy
-* [ ] Role documentation
+* [x] Organization roles
+* [x] Board roles
+* [x] Role hierarchy
+* [x] Role documentation
 
 ## Permissions
 
-* [ ] Organization permissions
-* [ ] Member permissions
-* [ ] Board permissions
-* [ ] List permissions
-* [ ] Card permissions
-* [ ] Comment permissions
+* [x] Organization permissions
+* [x] Member permissions
+* [x] Board permissions
+* [x] List permissions
+* [x] Card permissions
+* [x] Comment permissions
 
 ## Policies
 
-* [ ] Organization policy
-* [ ] Member policy
-* [ ] Board policy
-* [ ] List policy
-* [ ] Card policy
-* [ ] Comment policy
+* [x] Organization policy
+* [x] Member policy
+* [x] Board policy
+* [x] List policy
+* [x] Card policy
+* [x] Comment policy
 
 ## Security
 
-* [ ] Permission service
-* [ ] Authorization middleware
-* [ ] Resource authorization
-* [ ] Membership checks
-* [ ] Ownership checks
-* [ ] IDOR protection
+* [x] Permission service
+* [x] Authorization middleware
+* [x] Resource authorization
+* [x] Membership checks
+* [x] Ownership checks
+* [x] IDOR protection
 
 ## Tests
 
-* [ ] Organization authorization
-* [ ] Member authorization
-* [ ] Board authorization
-* [ ] List authorization
-* [ ] Card authorization
-* [ ] Comment authorization
-* [ ] Cross-organization access tests
-* [ ] Cross-board access tests
+* [x] Organization authorization
+* [x] Member authorization
+* [x] Board authorization
+* [x] List authorization
+* [x] Card authorization
+* [x] Comment authorization
+* [x] Cross-organization access tests
+* [x] Cross-board access tests
 
 ---
 
@@ -2491,6 +2540,7 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Recorded live MongoDB repository/TTL/concurrency checks as pending | 🟡 |
 | 2026-12-04 | Phase 4      | Implemented frontend foundation, routing, API client, auth UI, and tests | 🟢 |
 | 2026-12-04 | Verification | Recorded live browser-to-API/MongoDB auth acceptance checks as pending | 🟡 |
+| 2026-12-04 | Phase 5      | Implemented RBAC roles, permissions, resource policies, authorization service, middleware, and tests | 🟢 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2498,18 +2548,18 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Phase 4 frontend foundation and authentication integration are implemented with automated unit/component/routing tests. The next implementation stage is Phase 5 (Authorization), alongside live MongoDB runtime verification for the Phase 3–4 authentication flow.
+Phase 5 authorization (roles, permission matrices, resource-level policies, `AuthorizationService`, service-level context enforcement, Express middleware, and automated tests) is implemented. The next implementation stage is Phase 6 (Organizations), alongside live MongoDB runtime verification for the Phase 3–4 authentication flow.
 
 ```text
 Current Focus
 │
-├── Phase 3 — Backend Authentication
-│   └── Implemented; live MongoDB verification remains
+├── Phase 3–4 — Authentication
+│   └── Implemented; live MongoDB & browser-to-API verification remains
 │
-├── Phase 4 — Frontend Foundation & Authentication Integration
-│   └── Implemented; live browser-to-API/MongoDB acceptance checks remain
+├── Phase 5 — Authorization
+│   └── Implemented with unit, policy, service, and HTTP middleware tests
 │
-└── Phase 5 — Authorization
+└── Phase 6 — Organizations
     └── Next planned implementation phase
 ```
 
@@ -2523,7 +2573,7 @@ Security is treated as a first-class architectural concern. The controls below d
 
 The security design covers the following controls. Current implementation status is intentionally split:
 
-**Implemented in the backend foundation/authentication work:**
+**Implemented in the backend foundation, authentication, and authorization work:**
 
 * JWT authentication (access and refresh tokens)
 * Password hashing and verification
@@ -2534,12 +2584,13 @@ The security design covers the following controls. Current implementation status
 * Environment-based secrets and validation
 * Centralized API error handling
 * Sensitive-field redaction in application logging
+* RBAC for organization and board roles
+* Resource-level policies, `AuthorizationService`, service-level context verification, and authorization middleware
+* Membership/ownership enforcement, privilege-escalation protection, and IDOR tests
 
 **Planned, not yet implemented:**
 
-* RBAC for organization and board roles
-* Resource-level policies and authorization middleware
-* Membership/ownership enforcement and IDOR tests
+* Concrete organization/member/board/list/card/comment route & MongoDB repository wiring (Phases 6–11)
 * Socket authentication and authorization
 * Permission-aware frontend behavior
 
