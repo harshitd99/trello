@@ -70,7 +70,7 @@ Use the implementation tracker as the authoritative progress record:
 * **Planned** means it is part of the target design but has not yet been implemented.
 * **Pending verification** means implementation exists, but an important runtime or integration condition has not yet been demonstrated.
 
-The current milestone report records Phases 0–2 as completed and the backend authentication implementation as complete at the code/test level. Live MongoDB repository behavior, including refresh-token rotation/reuse behavior and TTL expiry, still requires verification against a running MongoDB instance. Frontend foundation and frontend authentication integration are the next implementation stage.
+The current milestone report records Phases 0–4 as implemented at the code and automated-test level (with live MongoDB repository/runtime verification and live browser-to-API integration verification pending against a running MongoDB instance). Phase 5 (Authorization) is the next implementation stage.
 
 ---
 
@@ -635,59 +635,57 @@ Shared packages prevent duplicated definitions between the frontend and backend.
 
 # Frontend Architecture
 
-The following is the planned frontend structure. It will be implemented during the frontend phases.
+The frontend application (`apps/web/src/`) implements the Phase 4 foundation and authentication module, while the remaining workspace feature directories are planned for upcoming phases:
 
 ```text
 apps/web/src/
 │
 ├── app/
-│   ├── App.tsx
+│   ├── App.tsx                 # Root ErrorBoundary + QueryProvider + AuthProvider + AppRouter
+│   ├── pages/
+│   │   ├── DashboardPage.tsx   # Protected workspace landing view
+│   │   └── NotFoundPage.tsx
 │   ├── providers/
-│   │   ├── AuthProvider.tsx
-│   │   ├── QueryProvider.tsx
-│   │   └── SocketProvider.tsx
-│   │
+│   │   ├── AuthProvider.tsx    # Re-exports feature AuthProvider
+│   │   ├── QueryProvider.tsx   # TanStack Query provider
+│   │   └── queryClient.ts      # Shared QueryClient factory
 │   └── router/
-│       └── AppRouter.tsx
+│       ├── AppRouter.tsx       # BrowserRouter + AppRoutes (/login, /signup, /dashboard)
+│       ├── ProtectedRoute.tsx  # Session-aware protected route guard
+│       └── PublicRoute.tsx     # Redirects authenticated users away from auth pages
 │
 ├── features/
-│   ├── auth/
-│   ├── organizations/
-│   ├── members/
-│   ├── boards/
-│   ├── lists/
-│   ├── cards/
-│   ├── comments/
-│   ├── labels/
-│   ├── notifications/
-│   ├── activity/
-│   └── presence/
+│   └── auth/
+│       ├── api/authApi.ts      # Auth endpoint wrappers (/register, /login, /refresh, /logout, /me)
+│       ├── components/
+│       │   ├── AuthProvider.tsx
+│       │   ├── LoginForm.tsx
+│       │   └── SignupForm.tsx
+│       ├── context/AuthContext.ts
+│       ├── hooks/useAuth.ts
+│       ├── pages/
+│       │   ├── LoginPage.tsx
+│       │   └── SignupPage.tsx
+│       ├── utils/validation.ts # Shared @trello/validation integration + safe redirect helper
+│       ├── types.ts
+│       └── index.ts
 │
-├── authorization/
-│
-├── components/
-│
-├── layouts/
-│
-├── hooks/
-│
+├── components/                 # Shared UI primitives (Alert, Button, ErrorBoundary, FullPageLoader, Input, Spinner)
+├── layouts/                    # AuthLayout and authenticated AppLayout
 ├── services/
-│
+│   ├── apiClient.ts            # Centralized Axios client, single-flight refresh, error normalization
+│   ├── api.ts                  # Compatibility re-export of apiClient
+│   ├── tokenStore.ts           # In-memory short-lived access token store
+│   └── socket.ts               # Socket.IO client stub (wired in Phase 15)
+├── styles/
+│   ├── tokens.css              # Design tokens (colors, typography, radii, shadows)
+│   └── global.css              # Base styles, form/auth/dashboard layout styles
 ├── utils/
-│
+│   └── apiError.ts             # ApiClientError and HTTP/network error normalization
 └── main.tsx
 ```
 
-Each feature can contain:
-
-```text
-components/
-pages/
-hooks/
-api/
-realtime/
-types/
-```
+Planned feature modules (`organizations`, `members`, `boards`, `lists`, `cards`, `comments`, `labels`, `notifications`, `activity`, `presence`, and `authorization/`) will be added incrementally in their respective phases.
 
 ---
 
@@ -916,6 +914,14 @@ Controller
 * **Refresh Token:** Longer-lived JWT (`JWT_REFRESH_EXPIRES_IN`, default `7d`) containing `sub`, `type: 'refresh'`, `jti`, and `familyId`. Never returned in JSON bodies; delivered exclusively via an `HttpOnly` cookie named `refreshToken` scoped to `Path=/api/v1/auth` with `SameSite=Lax` and `Secure=true` when `NODE_ENV=production` (`false` in local HTTP development/test).
 * **Persistence & Rotation:** Only the SHA-256 digest (`tokenHash`) is stored in MongoDB (`RefreshToken`). Each `POST /api/v1/auth/refresh` atomically revokes the presented token (`revokedReason: 'rotated'`) and issues a new token pair in the same `familyId`.
 * **Reuse Detection & Logout:** Presenting an already-revoked refresh token triggers revocation of the token `familyId` (`revokedReason: 'reuse_detected'`) and returns `401 Unauthorized`. `POST /api/v1/auth/logout` revokes the active refresh token (`revokedReason: 'logout'`) and clears the `refreshToken` cookie.
+
+## Frontend Session Restoration & Token Handling
+
+* **In-Memory Access Token (`tokenStore`):** Access tokens received from `/api/v1/auth/login`, `/api/v1/auth/register`, and `/api/v1/auth/refresh` are stored strictly in JavaScript memory (never in `localStorage` or `sessionStorage`) and attached to protected requests via `Authorization: Bearer <accessToken>`.
+* **Credentialed Refresh Cookie (`apiClient`):** Axios is configured with `withCredentials: true` and `baseURL: import.meta.env.VITE_API_URL ?? '/api/v1'`. In local Vite development and Nginx production deployments, `/api/v1` is proxied on the same origin so the `HttpOnly`, `SameSite=Lax` `refreshToken` cookie (`Path=/api/v1/auth`) is sent automatically.
+* **Single-Flight Refresh & 401 Retry:** Concurrent `401 Unauthorized` responses on protected endpoints share a single in-flight `POST /api/v1/auth/refresh` promise so token rotation is never raced into false reuse detection. Auth endpoints (`/auth/login`, `/auth/register`, `/auth/refresh`, `/auth/logout`) bypass refresh retries to prevent loops. If refresh fails, `tokenStore` is cleared, `AuthProvider` clears user state and the TanStack Query cache, and `ProtectedRoute` redirects to `/login`.
+* **Session Restoration (`AuthProvider`):** On application load, `AuthProvider` calls `POST /api/v1/auth/refresh` followed by `GET /api/v1/auth/me` while route guards (`ProtectedRoute` / `PublicRoute`) display a loading indicator before making redirect decisions.
+* **Logout:** Calling `logout()` invokes `POST /api/v1/auth/logout`, clears `tokenStore`, resets `AuthProvider` state, clears the TanStack Query cache, and redirects to `/login` even if the server session was already expired.
 
 **Verification boundary:** Workspace formatting, linting, build, type-checking, and automated tests have passed according to the latest implementation report. The API tests use in-memory repositories for request/service behavior, while Mongoose schema/index/transform behavior is tested separately. A live MongoDB instance was not available during that run, so actual MongoDB persistence, repository-level operations, TTL expiry, and concurrent refresh-token rotation/reuse behavior are not yet verified end to end. Do not describe these runtime behaviors as database-verified until those checks pass.
 
@@ -1189,6 +1195,13 @@ Authentication environment rules enforced by `@trello/config`:
 
 Local development loads the root `.env` file via Node's native `--env-file-if-exists=../../.env` flag in `@trello/api`'s `dev` script (`tsx watch --env-file-if-exists=../../.env src/server.ts`). Docker Compose injects `.env` via `env_file`, and production deployments must inject environment variables directly (with an explicit non-localhost `CORS_ORIGIN`).
 
+### Frontend Environment Variables (`apps/web`)
+
+| Variable          | Default                               | Purpose |
+| ----------------- | ------------------------------------- | ------- |
+| `VITE_API_URL`    | `/api/v1`                             | Base URL for Axios requests. Defaults to `/api/v1`, which is proxied to the API by Vite dev server (`http://localhost:4000`) and Nginx. |
+| `VITE_SOCKET_URL` | `window.location.origin` (or `:4000`) | Socket.IO server URL (used in Phase 15 realtime integration). |
+
 Never commit `.env`.
 
 Only `.env.example` should be committed.
@@ -1327,6 +1340,12 @@ Run shared validation and config tests:
 ```bash
 pnpm --filter @trello/validation test
 pnpm --filter @trello/config test
+```
+
+Run frontend tests (Vitest + React Testing Library + jsdom, using mocked API/adapter responses):
+
+```bash
+pnpm --filter @trello/web test
 ```
 
 ---
@@ -1625,9 +1644,9 @@ The implementation tracker is the **source of truth for project progress**.
 | Workspace Architecture  | 🟢 Completed                                |
 | Shared Packages         | 🟢 Completed (phase-level report)           |
 | API Foundation          | 🟢 Completed (phase-level report)           |
-| Web Foundation          | 🟡 In Progress (initial smoke test exists)  |
+| Web Foundation          | 🟢 Completed (Phase 4 foundation; SocketProvider deferred to Phase 15) |
 | Backend Authentication  | 🟡 Implemented; live MongoDB verification pending |
-| Frontend Authentication | ⬜ Not Started                              |
+| Frontend Authentication | 🟡 Implemented; live browser-to-API/MongoDB verification pending |
 | Authorization           | ⬜ Not Started                              |
 | Organizations           | ⬜ Not Started                              |
 | Members                 | ⬜ Not Started                              |
@@ -1806,49 +1825,49 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 4 — Frontend Foundation and Authentication Integration
 
-> **Status:** Upcoming. The initial web smoke test exists; the complete frontend application foundation and authentication integration remain to be implemented.
+> **Status:** Frontend foundation, routing, API client, and authentication UI/integration are implemented and covered by automated Vitest + React Testing Library tests (using mocked HTTP/auth responses). Socket.IO client wiring remains deferred to Phase 15, and end-to-end runtime verification against a live API + MongoDB instance remains pending.
 
 ## Frontend Foundation
 
-* [ ] React application structure
-* [ ] Vite configuration
-* [ ] TypeScript configuration
-* [ ] React Router
-* [ ] TanStack Query
-* [ ] Axios client
+* [x] React application structure
+* [x] Vite configuration
+* [x] TypeScript configuration
+* [x] React Router
+* [x] TanStack Query
+* [x] Axios client
 * [ ] Socket.IO client integration (connection/auth flow is part of the later realtime phase)
-* [ ] Auth provider
-* [ ] Query provider
+* [x] Auth provider
+* [x] Query provider
 * [ ] Socket provider (wire-up when realtime is implemented)
-* [ ] Application router
-* [ ] Shared UI components
+* [x] Application router
+* [x] Shared UI components
 * [x] Initial web smoke test
-* [ ] Complete Vitest configuration
-* [ ] React Testing Library configuration
+* [x] Complete Vitest configuration
+* [x] React Testing Library configuration
 
 ## Authentication UI and Client Integration
 
-* [ ] Login page
-* [ ] Signup page
-* [ ] Login form
-* [ ] Signup form
-* [ ] Authentication state
-* [ ] Protected routes
-* [ ] Logout flow
-* [ ] Access-token handling
-* [ ] Refresh-cookie request handling (`withCredentials` and credentialed CORS)
-* [ ] Authentication error handling
-* [ ] Restore authenticated session using `/api/v1/auth/refresh` and `/api/v1/auth/me`
-* [ ] Frontend authentication tests
+* [x] Login page
+* [x] Signup page
+* [x] Login form
+* [x] Signup form
+* [x] Authentication state
+* [x] Protected routes
+* [x] Logout flow
+* [x] Access-token handling
+* [x] Refresh-cookie request handling (`withCredentials` and credentialed CORS)
+* [x] Authentication error handling
+* [x] Restore authenticated session using `/api/v1/auth/refresh` and `/api/v1/auth/me`
+* [x] Frontend authentication tests
 
-## Integration Acceptance Checks
+## Integration Acceptance Checks (Live API + MongoDB Runtime Pending)
 
-* [ ] Register from the frontend
-* [ ] Log in from the frontend
-* [ ] Load the authenticated user on refresh/reload
-* [ ] Handle expired access tokens through refresh flow
-* [ ] Log out and confirm refresh session invalidation
-* [ ] Handle 401/validation/rate-limit responses cleanly
+* [ ] Register from the frontend against live API + MongoDB
+* [ ] Log in from the frontend against live API + MongoDB
+* [ ] Load the authenticated user on refresh/reload against live API + MongoDB
+* [ ] Handle expired access tokens through refresh flow against live API + MongoDB
+* [ ] Log out and confirm refresh session invalidation against live API + MongoDB
+* [ ] Handle 401/validation/rate-limit responses cleanly against live API + MongoDB
 
 ---
 
@@ -2470,6 +2489,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-03 | Phase 0      | Stabilized composite TS, ESLint, env, and Docker/Nginx | 🟢     |
 | 2026-12-04 | Phase 3      | Implemented backend authentication system and automated tests | 🟢     |
 | 2026-12-04 | Verification | Recorded live MongoDB repository/TTL/concurrency checks as pending | 🟡 |
+| 2026-12-04 | Phase 4      | Implemented frontend foundation, routing, API client, auth UI, and tests | 🟢 |
+| 2026-12-04 | Verification | Recorded live browser-to-API/MongoDB auth acceptance checks as pending | 🟡 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2477,7 +2498,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-The next implementation stage is Phase 4. Do not begin authorization or workspace CRUD modules until the frontend foundation and authentication integration have a stable baseline, unless a deliberate dependency-driven change is documented.
+Phase 4 frontend foundation and authentication integration are implemented with automated unit/component/routing tests. The next implementation stage is Phase 5 (Authorization), alongside live MongoDB runtime verification for the Phase 3–4 authentication flow.
 
 ```text
 Current Focus
@@ -2486,10 +2507,10 @@ Current Focus
 │   └── Implemented; live MongoDB verification remains
 │
 ├── Phase 4 — Frontend Foundation & Authentication Integration
-│   └── Next implementation phase
+│   └── Implemented; live browser-to-API/MongoDB acceptance checks remain
 │
 └── Phase 5 — Authorization
-    └── Planned after the frontend authentication baseline
+    └── Next planned implementation phase
 ```
 
 Update this section whenever the active phase changes.

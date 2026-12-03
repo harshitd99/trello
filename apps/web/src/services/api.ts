@@ -1,6 +1,10 @@
-import axios, { type AxiosInstance } from 'axios';
-
-export const api: AxiosInstance = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? '/api/v1',
-  withCredentials: true,
-});
+export {
+  API_BASE_URL,
+  apiClient as api,
+  apiClient,
+  createApiClient,
+  refreshSessionToken,
+  setOnSessionExpired,
+  unwrapApiResponse,
+} from './apiClient';
+export type { ApiClientBundle, ApiClientOptions, ApiRequestConfig, TokenStore } from './apiClient';
