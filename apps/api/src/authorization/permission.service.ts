@@ -651,6 +651,10 @@ export class AuthorizationService {
       this.loadAssigneeMemberships(organizationId, input.assigneeIds),
     ]);
 
+    if (input.permission === PERMISSIONS.CARD_MOVE && !input.targetListId) {
+      this.denyAndLog(actor.id, input.permission, 'INVALID_CONTEXT', 'Target list ID is required');
+    }
+
     if (input.permission === PERMISSIONS.CARD_MOVE && input.targetListId && !targetList) {
       this.denyAndLog(
         actor.id,

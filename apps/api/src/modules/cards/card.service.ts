@@ -1,0 +1,374 @@
+import type { Logger } from 'pino';
+import type { Card, CardDetailDto, PaginatedResult } from '@trello/types';
+import type {
+  CreateCardInput,
+  ListCardsQuery,
+  ListListCardsQuery,
+  MoveCardInput,
+  UpdateCardInput,
+} from '@trello/validation';
+import {
+  assertAuthorizedContext,
+  PERMISSIONS,
+  type AuthorizationActor,
+  type AuthorizationService,
+  type AuthorizedContext,
+  type Permission,
+} from '../../authorization/index.js';
+import { createSilentLogger } from '../../config/logger.js';
+import { AppError } from '../../utils/errors.js';
+import type { ListRepository } from '../lists/list.repository.js';
+import type { CardRepository } from './card.repository.js';
+
+export interface CardServiceDependencies {
+  cardRepository: CardRepository;
+  listRepository?: ListRepository;
+  authorizationService: AuthorizationService;
+  logger?: Logger;
+}
+
+export interface DeleteCardResult {
+  deleted: true;
+  id: string;
+  listId: string;
+  boardId: string;
+  organizationId: string;
+}
+
+/**
+ * Encapsulates Card CRUD, assignment, filtering, and movement business logic while
+ * delegating resource-level authorization checks to the Phase 5 AuthorizationService.
+ */
+export class CardService {
+  private readonly cardRepository: CardRepository;
+  private readonly listRepository?: ListRepository;
+  private readonly authorizationService: AuthorizationService;
+  private readonly logger: Logger;
+
+  constructor(deps: CardServiceDependencies) {
+    this.cardRepository = deps.cardRepository;
+    this.listRepository = deps.listRepository;
+    this.authorizationService = deps.authorizationService;
+    this.logger = deps.logger ?? createSilentLogger();
+  }
+
+  async listBoardCards(
+    actor: AuthorizationActor | null | undefined,
+    boardId: string,
+    query: Partial<ListCardsQuery> = {},
+    authContext?: AuthorizedContext,
+  ): Promise<PaginatedResult<Card>> {
+    await this.resolveBoardContext(actor, boardId, PERMISSIONS.CARD_READ, authContext);
+
+    if (query.listId && this.listRepository) {
+      const targetList = await this.listRepository.findById(query.listId);
+      if (targetList && targetList.boardId !== boardId) {
+        this.logger.warn(
+          {
+            actorId: actor?.id,
+            boardId,
+            queryListId: query.listId,
+            listBoardId: targetList.boardId,
+          },
+          'Authorization denied: cross-board listId filter rejected',
+        );
+        throw AppError.forbidden('Forbidden');
+      }
+    }
+
+    return this.cardRepository.listByBoard(boardId, query);
+  }
+
+  async listListCards(
+    actor: AuthorizationActor | null | undefined,
+    listId: string,
+    query: ListListCardsQuery = {},
+    authContext?: AuthorizedContext,
+  ): Promise<Card[]> {
+    await this.resolveListContext(actor, listId, PERMISSIONS.LIST_READ, authContext);
+    return this.cardRepository.listByList(listId, {
+      includeArchived: Boolean(query.includeArchived),
+    });
+  }
+
+  async getCard(
+    actor: AuthorizationActor | null | undefined,
+    cardId: string,
+    authContext?: AuthorizedContext,
+  ): Promise<CardDetailDto> {
+    await this.resolveCardContext(actor, cardId, PERMISSIONS.CARD_READ, authContext);
+
+    const detail = await this.cardRepository.findDetailById(cardId);
+    if (!detail) {
+      throw AppError.notFound('Card not found');
+    }
+
+    return detail;
+  }
+
+  async createCard(
+    actor: AuthorizationActor | null | undefined,
+    listId: string,
+    input: CreateCardInput,
+    authContext?: AuthorizedContext,
+  ): Promise<Card> {
+    const context = await this.resolveCreateCardContext(
+      actor,
+      listId,
+      input.assigneeIds,
+      authContext,
+    );
+
+    const created = await this.cardRepository.createCard({
+      listId: context.list!.id,
+      title: input.title,
+      description: input.description,
+      position: input.position,
+      dueDate: input.dueDate,
+      assigneeIds: input.assigneeIds,
+      labelIds: input.labelIds,
+      createdById: context.actor.id,
+    });
+
+    this.logger.info(
+      {
+        cardId: created.card.id,
+        listId: created.card.listId,
+        boardId: created.card.boardId,
+        organizationId: created.card.organizationId,
+        position: created.card.position,
+        actorId: context.actor.id,
+        consistencyMode: created.consistencyMode,
+      },
+      'Card created',
+    );
+
+    return created.card;
+  }
+
+  async updateCard(
+    actor: AuthorizationActor | null | undefined,
+    cardId: string,
+    input: UpdateCardInput,
+    authContext?: AuthorizedContext,
+  ): Promise<Card> {
+    const context = await this.resolveCardContext(
+      actor,
+      cardId,
+      PERMISSIONS.CARD_UPDATE,
+      authContext,
+      { assigneeIds: input.assigneeIds },
+    );
+
+    const updated = await this.cardRepository.updateCard(cardId, {
+      title: input.title,
+      description: input.description,
+      dueDate: input.dueDate,
+      assigneeIds: input.assigneeIds,
+      labelIds: input.labelIds,
+      isArchived: input.isArchived,
+    });
+
+    if (!updated) {
+      throw AppError.notFound('Card not found');
+    }
+
+    this.logger.info(
+      {
+        cardId: updated.card.id,
+        listId: updated.card.listId,
+        boardId: updated.card.boardId,
+        organizationId: updated.card.organizationId,
+        actorId: context.actor.id,
+        consistencyMode: updated.consistencyMode,
+      },
+      'Card updated',
+    );
+
+    return updated.card;
+  }
+
+  async moveCard(
+    actor: AuthorizationActor | null | undefined,
+    cardId: string,
+    input: MoveCardInput,
+    authContext?: AuthorizedContext,
+  ): Promise<Card> {
+    const context = await this.resolveCardContext(
+      actor,
+      cardId,
+      PERMISSIONS.CARD_MOVE,
+      authContext,
+      { targetListId: input.targetListId },
+    );
+
+    const moved = await this.cardRepository.moveCard(cardId, {
+      targetListId: input.targetListId,
+      position: input.position,
+    });
+
+    if (!moved) {
+      throw AppError.notFound('Card not found');
+    }
+
+    this.logger.info(
+      {
+        cardId: moved.card.id,
+        listId: moved.card.listId,
+        boardId: moved.card.boardId,
+        organizationId: moved.card.organizationId,
+        position: moved.card.position,
+        actorId: context.actor.id,
+        consistencyMode: moved.consistencyMode,
+      },
+      'Card moved',
+    );
+
+    return moved.card;
+  }
+
+  async deleteCard(
+    actor: AuthorizationActor | null | undefined,
+    cardId: string,
+    authContext?: AuthorizedContext,
+  ): Promise<DeleteCardResult> {
+    const context = await this.resolveCardContext(
+      actor,
+      cardId,
+      PERMISSIONS.CARD_DELETE,
+      authContext,
+    );
+
+    const deleted = await this.cardRepository.deleteCardCascade(cardId);
+    if (!deleted) {
+      throw AppError.notFound('Card not found');
+    }
+
+    this.logger.info(
+      {
+        cardId: deleted.card.id,
+        listId: deleted.card.listId,
+        boardId: deleted.card.boardId,
+        organizationId: deleted.card.organizationId,
+        shiftedCount: deleted.shiftedCount,
+        actorId: context.actor.id,
+        consistencyMode: deleted.consistencyMode,
+      },
+      'Card deleted',
+    );
+
+    return {
+      deleted: true,
+      id: deleted.card.id,
+      listId: deleted.card.listId,
+      boardId: deleted.card.boardId,
+      organizationId: deleted.card.organizationId,
+    };
+  }
+
+  private async resolveBoardContext(
+    actor: AuthorizationActor | null | undefined,
+    boardId: string,
+    permission: Permission,
+    authContext?: AuthorizedContext,
+  ): Promise<AuthorizedContext> {
+    if (authContext !== undefined) {
+      return assertAuthorizedContext(authContext, {
+        actor,
+        permission,
+        boardId,
+      });
+    }
+
+    return this.authorizationService.authorizeBoard(actor, {
+      boardId,
+      permission,
+    });
+  }
+
+  private async resolveListContext(
+    actor: AuthorizationActor | null | undefined,
+    listId: string,
+    permission: Permission,
+    authContext?: AuthorizedContext,
+  ): Promise<AuthorizedContext> {
+    if (authContext !== undefined) {
+      return assertAuthorizedContext(authContext, {
+        actor,
+        permission,
+        listId,
+      });
+    }
+
+    return this.authorizationService.authorizeList(actor, {
+      permission,
+      listId,
+    });
+  }
+
+  private async resolveCreateCardContext(
+    actor: AuthorizationActor | null | undefined,
+    listId: string,
+    assigneeIds: readonly string[] | undefined,
+    authContext?: AuthorizedContext,
+  ): Promise<AuthorizedContext> {
+    if (authContext !== undefined) {
+      const verified = assertAuthorizedContext(authContext, {
+        actor,
+        permission: PERMISSIONS.CARD_CREATE,
+        listId,
+      });
+      if (assigneeIds && assigneeIds.length > 0) {
+        return this.authorizationService.authorizeCard(actor, {
+          permission: PERMISSIONS.CARD_CREATE,
+          listId,
+          assigneeIds,
+        });
+      }
+      return verified;
+    }
+
+    return this.authorizationService.authorizeCard(actor, {
+      permission: PERMISSIONS.CARD_CREATE,
+      listId,
+      assigneeIds,
+    });
+  }
+
+  private async resolveCardContext(
+    actor: AuthorizationActor | null | undefined,
+    cardId: string,
+    permission: Permission,
+    authContext?: AuthorizedContext,
+    extra: { targetListId?: string; assigneeIds?: readonly string[] } = {},
+  ): Promise<AuthorizedContext> {
+    if (authContext !== undefined) {
+      const verified = assertAuthorizedContext(authContext, {
+        actor,
+        permission,
+        cardId,
+      });
+      if (
+        permission === PERMISSIONS.CARD_MOVE ||
+        (permission === PERMISSIONS.CARD_UPDATE &&
+          extra.assigneeIds !== undefined &&
+          extra.assigneeIds.length > 0)
+      ) {
+        return this.authorizationService.authorizeCard(actor, {
+          permission,
+          cardId,
+          targetListId: extra.targetListId,
+          assigneeIds: extra.assigneeIds,
+        });
+      }
+      return verified;
+    }
+
+    return this.authorizationService.authorizeCard(actor, {
+      permission,
+      cardId,
+      targetListId: extra.targetListId,
+      assigneeIds: extra.assigneeIds,
+    });
+  }
+}

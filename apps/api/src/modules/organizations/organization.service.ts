@@ -213,7 +213,19 @@ export class OrganizationService {
     }
 
     if (this.onOrganizationDeleted) {
-      await this.onOrganizationDeleted(organizationId);
+      try {
+        await this.onOrganizationDeleted(organizationId);
+      } catch (cleanupError) {
+        this.logger.error(
+          {
+            err: cleanupError,
+            organizationId,
+            actorId: actor!.id,
+          },
+          'Post-delete organization cleanup failed after organization deletion',
+        );
+        throw AppError.internal('Failed to complete organization deletion cleanly', cleanupError);
+      }
     }
 
     this.logger.info(

@@ -11,6 +11,11 @@ import {
   type BoardModuleOptions,
 } from '../modules/boards/index.js';
 import {
+  createCardModule,
+  MongooseCardRepository,
+  type CardModuleOptions,
+} from '../modules/cards/index.js';
+import {
   createListModule,
   MongooseListRepository,
   type ListModuleOptions,
@@ -41,6 +46,7 @@ export interface RegisterRoutesOptions {
   members?: MemberModuleOptions;
   boards?: BoardModuleOptions;
   lists?: ListModuleOptions;
+  cards?: CardModuleOptions;
   authorizationService?: AuthorizationService;
 }
 
@@ -64,6 +70,7 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     options.members?.organizationRepository ??
     options.boards?.organizationRepository ??
     options.lists?.organizationRepository ??
+    options.cards?.organizationRepository ??
     new MongooseOrganizationRepository({ logger: options.logger });
 
   const organizationMembershipRepository =
@@ -71,20 +78,28 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     options.members?.organizationMembershipRepository ??
     options.boards?.organizationMembershipRepository ??
     options.lists?.organizationMembershipRepository ??
+    options.cards?.organizationMembershipRepository ??
     new MongooseOrganizationMembershipRepository();
 
   const boardRepository =
     options.boards?.boardRepository ??
     options.lists?.boardRepository ??
+    options.cards?.boardRepository ??
     new MongooseBoardRepository({ logger: options.logger });
 
   const boardMembershipRepository =
     options.boards?.boardMembershipRepository ??
     options.lists?.boardMembershipRepository ??
+    options.cards?.boardMembershipRepository ??
     new MongooseBoardMembershipRepository();
 
   const listRepository =
-    options.lists?.listRepository ?? new MongooseListRepository({ logger: options.logger });
+    options.lists?.listRepository ??
+    options.cards?.listRepository ??
+    new MongooseListRepository({ logger: options.logger });
+
+  const cardRepository =
+    options.cards?.cardRepository ?? new MongooseCardRepository({ logger: options.logger });
 
   const userRepository =
     options.boards?.userRepository ??
@@ -98,12 +113,14 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     options.members?.authorizationService ??
     options.boards?.authorizationService ??
     options.lists?.authorizationService ??
+    options.cards?.authorizationService ??
     new AuthorizationService({
       organizationRepository,
       organizationMembershipRepository,
       boardRepository,
       boardMembershipRepository,
       listRepository,
+      cardRepository,
       logger: options.logger,
     });
 
@@ -116,6 +133,7 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   const hasCustomBoardStore = Boolean(
     options.boards?.boardRepository || options.boards?.boardMembershipRepository,
   );
+  const hasCustomListStore = Boolean(options.lists?.listRepository);
 
   const canCascadeOrganizationBoards =
     Boolean(options.boards?.boardRepository) || !hasCustomOrgStore;
@@ -123,6 +141,9 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     Boolean(options.boards?.boardMembershipRepository) || !hasCustomOrgStore;
   const canCascadeLists =
     Boolean(options.lists?.listRepository) || (!hasCustomOrgStore && !hasCustomBoardStore);
+  const canCascadeCards =
+    Boolean(options.cards?.cardRepository) ||
+    (!hasCustomOrgStore && !hasCustomBoardStore && !hasCustomListStore);
 
   const organizationModule = createOrganizationModule({
     ...options.organizations,
@@ -133,13 +154,16 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     logger: options.logger,
     onOrganizationDeleted:
       options.organizations?.onOrganizationDeleted ??
-      (canCascadeOrganizationBoards || canCascadeLists
+      (canCascadeOrganizationBoards || canCascadeLists || canCascadeCards
         ? async (organizationId) => {
-            if (canCascadeOrganizationBoards && boardRepository.deleteByOrganizationCascade) {
-              await boardRepository.deleteByOrganizationCascade(organizationId);
+            if (canCascadeCards && cardRepository.deleteByOrganizationId) {
+              await cardRepository.deleteByOrganizationId(organizationId);
             }
             if (canCascadeLists && listRepository.deleteByOrganizationId) {
               await listRepository.deleteByOrganizationId(organizationId);
+            }
+            if (canCascadeOrganizationBoards && boardRepository.deleteByOrganizationCascade) {
+              await boardRepository.deleteByOrganizationCascade(organizationId);
             }
           }
         : undefined),
@@ -155,9 +179,19 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     logger: options.logger,
     onMemberRemoved:
       options.members?.onMemberRemoved ??
-      (canCleanupBoardMemberships && boardMembershipRepository.removeByOrganizationAndUser
-        ? (organizationId, userId) =>
-            boardMembershipRepository.removeByOrganizationAndUser!(organizationId, userId)
+      ((canCleanupBoardMemberships && boardMembershipRepository.removeByOrganizationAndUser) ||
+      (canCascadeCards && cardRepository.removeAssigneeByOrganization)
+        ? async (organizationId, userId) => {
+            if (
+              canCleanupBoardMemberships &&
+              boardMembershipRepository.removeByOrganizationAndUser
+            ) {
+              await boardMembershipRepository.removeByOrganizationAndUser(organizationId, userId);
+            }
+            if (canCascadeCards && cardRepository.removeAssigneeByOrganization) {
+              await cardRepository.removeAssigneeByOrganization(organizationId, userId);
+            }
+          }
         : undefined),
   });
 
@@ -173,14 +207,39 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     logger: options.logger,
     onBoardDeleted:
       options.boards?.onBoardDeleted ??
-      (canCascadeLists && listRepository.deleteByBoardId
-        ? (boardId) => listRepository.deleteByBoardId!(boardId)
+      (canCascadeLists || canCascadeCards
+        ? async (boardId) => {
+            if (canCascadeCards && cardRepository.deleteByBoardId) {
+              await cardRepository.deleteByBoardId(boardId);
+            }
+            if (canCascadeLists && listRepository.deleteByBoardId) {
+              await listRepository.deleteByBoardId(boardId);
+            }
+          }
         : undefined),
   });
 
   const listModule = createListModule({
     ...options.lists,
     authenticate: authModule.authenticate,
+    listRepository,
+    boardRepository,
+    boardMembershipRepository,
+    organizationRepository,
+    organizationMembershipRepository,
+    authorizationService,
+    logger: options.logger,
+    onListDeleted:
+      options.lists?.onListDeleted ??
+      (canCascadeCards && cardRepository.deleteByListId
+        ? (listId) => cardRepository.deleteByListId!(listId)
+        : undefined),
+  });
+
+  const cardModule = createCardModule({
+    ...options.cards,
+    authenticate: authModule.authenticate,
+    cardRepository,
     listRepository,
     boardRepository,
     boardMembershipRepository,
@@ -196,6 +255,9 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   app.use('/api/v1/organizations', organizationModule.router);
   app.use('/api/v1/organizations/:organizationId/members', memberModule.router);
   app.use('/api/v1/boards/:boardId/lists', listModule.boardListsRouter);
+  app.use('/api/v1/boards/:boardId/cards', cardModule.boardCardsRouter);
   app.use('/api/v1/boards', boardModule.router);
+  app.use('/api/v1/lists/:listId/cards', cardModule.listCardsRouter);
   app.use('/api/v1/lists', listModule.listsRouter);
+  app.use('/api/v1/cards', cardModule.cardsRouter);
 }

@@ -22,6 +22,7 @@ export interface ListServiceDependencies {
   listRepository: ListRepository;
   authorizationService: AuthorizationService;
   logger?: Logger;
+  onListDeleted?: (listId: string) => Promise<unknown>;
 }
 
 export interface DeleteListResult {
@@ -39,11 +40,13 @@ export class ListService {
   private readonly listRepository: ListRepository;
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
+  private readonly onListDeleted?: (listId: string) => Promise<unknown>;
 
   constructor(deps: ListServiceDependencies) {
     this.listRepository = deps.listRepository;
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
+    this.onListDeleted = deps.onListDeleted;
   }
 
   async listBoardLists(
@@ -199,6 +202,24 @@ export class ListService {
     const deleted = await this.listRepository.deleteListCascade(listId);
     if (!deleted) {
       throw AppError.notFound('List not found');
+    }
+
+    if (this.onListDeleted) {
+      try {
+        await this.onListDeleted(listId);
+      } catch (cleanupError) {
+        this.logger.error(
+          {
+            err: cleanupError,
+            listId: deleted.list.id,
+            boardId: deleted.list.boardId,
+            organizationId: deleted.list.organizationId,
+            actorId: context.actor.id,
+          },
+          'Post-delete list cleanup failed after list deletion',
+        );
+        throw AppError.internal('Failed to complete list deletion cleanly', cleanupError);
+      }
     }
 
     this.logger.info(

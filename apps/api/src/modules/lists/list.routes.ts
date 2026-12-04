@@ -39,6 +39,7 @@ export interface ListModuleOptions {
   organizationMembershipRepository?: OrganizationMembershipRepository;
   authorizationService?: AuthorizationService;
   listService?: ListService;
+  onListDeleted?: (listId: string) => Promise<unknown>;
 }
 
 export interface CreateListRouterOptions extends ListModuleOptions {
@@ -92,6 +93,7 @@ export function createListModule(options: CreateListRouterOptions): ListRouterBu
       listRepository,
       authorizationService,
       logger: options.logger,
+      onListDeleted: options.onListDeleted,
     });
 
   const controller = new ListController(listService);

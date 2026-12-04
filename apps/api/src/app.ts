@@ -14,6 +14,7 @@ import {
 } from './middleware/index.js';
 import type { AuthModuleOptions } from './modules/auth/index.js';
 import type { BoardModuleOptions } from './modules/boards/index.js';
+import type { CardModuleOptions } from './modules/cards/index.js';
 import type { ListModuleOptions } from './modules/lists/index.js';
 import type { MemberModuleOptions } from './modules/members/index.js';
 import type { OrganizationModuleOptions } from './modules/organizations/index.js';
@@ -30,6 +31,7 @@ export interface CreateAppOptions {
   members?: MemberModuleOptions;
   boards?: BoardModuleOptions;
   lists?: ListModuleOptions;
+  cards?: CardModuleOptions;
   authorizationService?: AuthorizationService;
   trustProxy?: boolean | number | string;
 }
@@ -63,6 +65,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     members: options.members,
     boards: options.boards,
     lists: options.lists,
+    cards: options.cards,
     authorizationService: options.authorizationService,
   });
 

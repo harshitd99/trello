@@ -80,22 +80,39 @@ describe('@trello/validation list, card, comment, and label schemas', () => {
 
     expect(() => updateCardBodySchema.parse({})).toThrow(/At least one field must be provided/);
     expect(updateCardBodySchema.parse({ dueDate: null })).toEqual({ dueDate: null });
+    expect(updateCardBodySchema.parse({ description: null })).toEqual({ description: null });
+
+    expect(() => createCardBodySchema.parse({ title: 'Card', position: -1 })).toThrow();
+    expect(() => createCardBodySchema.parse({ title: 'Card', position: 1.5 })).toThrow();
 
     expect(moveCardBodySchema.parse({ targetListId: TARGET_LIST_ID, position: 0 })).toEqual({
       targetListId: TARGET_LIST_ID,
       position: 0,
     });
     expect(() => moveCardBodySchema.parse({ targetListId: 'invalid-id', position: 0 })).toThrow();
+    expect(() =>
+      moveCardBodySchema.parse({ targetListId: TARGET_LIST_ID, position: -1 }),
+    ).toThrow();
+    expect(() =>
+      moveCardBodySchema.parse({ targetListId: TARGET_LIST_ID, position: 1.25 }),
+    ).toThrow();
 
     expect(
-      listCardsQuerySchema.parse({ listId: LIST_ID, assigneeId: USER_ID, search: ' auth ' }),
+      listCardsQuerySchema.parse({
+        listId: LIST_ID,
+        assigneeId: USER_ID,
+        includeArchived: 'false',
+        search: ' auth ',
+      }),
     ).toEqual({
       listId: LIST_ID,
       assigneeId: USER_ID,
+      includeArchived: false,
       search: 'auth',
       page: 1,
       limit: 20,
     });
+    expect(listCardsQuerySchema.parse({ includeArchived: 'true' }).includeArchived).toBe(true);
   });
 
   it('validates comment params and body schemas', () => {
