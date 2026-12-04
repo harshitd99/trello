@@ -1757,10 +1757,10 @@ The implementation tracker is the **source of truth for project progress**.
 | Workspace Architecture  | 🟢 Completed                                |
 | Shared Packages         | 🟢 Completed (phase-level report)           |
 | API Foundation          | 🟢 Completed (phase-level report)           |
-| Web Foundation          | 🟢 Completed (Phase 4 foundation; SocketProvider deferred to Phase 15) |
+| Web Foundation          | 🟢 Completed (Phase 4 foundation; `SocketProvider` wired in Phase 15) |
 | Backend Authentication  | 🔵 Verified (live API + MongoDB 8 verified) |
 | Frontend Authentication | 🟡 Implemented; live browser-to-API/MongoDB verification pending |
-| Authorization           | 🔵 Verified (live HTTP + MongoDB 8 verified; domain route/DB wiring in Phases 6–11) |
+| Authorization           | 🔵 Verified (live HTTP + MongoDB 8 verified; domain route/DB wiring in Phases 6–15) |
 | Organizations           | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Members                 | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Boards                  | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
@@ -1770,7 +1770,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Labels                  | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Notifications           | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Activity                | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
-| Real-Time Collaboration | ⬜ Not Started                              |
+| Real-Time Collaboration | 🔵 Verified (Socket.IO server, JWT/room authz, revocation eviction, presence, React Query sync, & two-user live browser E2E verified; CI E2E pending) |
 | Automated Testing       | 🟡 In Progress (unit, RTL, Supertest, & live MongoDB 8 suites; CI browser E2E pending) |
 | Docker                  | 🟡 In Progress (deployment readiness not verified) |
 | Nginx                   | 🟡 In Progress (deployment readiness not verified) |
@@ -2304,56 +2304,60 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 15 — Real-Time Collaboration
 
+> Status update: Phase 15 is **Implemented and Verified (`🔵`)**. `createRealtimeServer` attaches Socket.IO to the Node HTTP server with strict JWT handshake verification (`AuthService.verifyAccessToken`), Phase 5 room authorization on `board:join` / `organization:join`, user rooms (`user:${userId}`), Zod socket payload validation, typed domain emitters across Members/Boards/Lists/Cards/Comments/Labels/Activity/Notifications via `RealtimeGateway`, immediate socket room eviction upon board/organization member removal, in-memory board presence tracking, frontend `SocketProvider` + `BoardPresenceBar` React Query synchronization, Socket.IO integration tests (`realtime.integration.test.ts`), RTL tests (`RealtimeCollaboration.test.tsx`), and two-tab simultaneous live browser verification.
+
 ## Socket Server
 
-* [ ] Socket.IO server
-* [ ] Socket authentication
-* [ ] Socket authorization
-* [ ] Connection handling
-* [ ] Disconnection handling
+* [x] Socket.IO server
+* [x] Socket authentication
+* [x] Socket authorization
+* [x] Connection handling
+* [x] Disconnection handling
 
 ## Rooms
 
-* [ ] Board rooms
-* [ ] Organization rooms
-* [ ] User rooms
-* [ ] Room authorization
+* [x] Board rooms
+* [x] Organization rooms
+* [x] User rooms
+* [x] Room authorization
 
 ## Events
 
-* [ ] Board events
-* [ ] List events
-* [ ] Card events
-* [ ] Comment events
-* [ ] Notification events
-* [ ] Presence events
+* [x] Board events
+* [x] List events
+* [x] Card events
+* [x] Comment events
+* [x] Notification events
+* [x] Presence events
 
 ## Emitters
 
-* [ ] Board emitter
-* [ ] Card emitter
-* [ ] Notification emitter
-* [ ] Activity emitter
+* [x] Board emitter
+* [x] Card emitter
+* [x] Notification emitter
+* [x] Activity emitter
 
 ## Frontend
 
-* [ ] Socket connection
-* [ ] Reconnection
-* [ ] Event subscriptions
-* [ ] Event cleanup
-* [ ] Realtime board updates
-* [ ] Realtime card updates
-* [ ] Realtime comments
-* [ ] Realtime notifications
-* [ ] Presence indicators
+* [x] Socket connection
+* [x] Reconnection
+* [x] Event subscriptions
+* [x] Event cleanup
+* [x] Realtime board updates
+* [x] Realtime card updates
+* [x] Realtime comments
+* [x] Realtime notifications
+* [x] Presence indicators
 
 ## Tests
 
-* [ ] Socket authentication
-* [ ] Room authorization
-* [ ] Board events
-* [ ] Card events
-* [ ] Presence
+* [x] Socket authentication
+* [x] Room authorization
+* [x] Board events
+* [x] Card events
+* [x] Presence
+* [x] Realtime notifications
+* [x] Presence indicators
 
 ---
 
@@ -2640,6 +2644,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Comments & Labels HTTP/authz/cascade suites, live MongoDB 8 concurrent uniqueness/detachment/failure-injection checks, frontend RTL suites, and manual live browser-to-API-to-MongoDB E2E flow | 🔵 |
 | 2026-12-04 | Phase 13–14  | Sprint B fast-track: implemented Activity (`ActivityModel`, `MongooseActivityRepository`, domain event emission across Members/Boards/Lists/Cards/Comments/Labels, org/board/card activity feeds) and Notifications (`NotificationModel`, `MongooseNotificationRepository`, strict `recipientId === actor.id` ownership guards, self-suppression & recipient deduplication, `NotificationBellMenu` popover & badge) | 🟢 |
 | 2026-12-04 | Verification | Verified Activity & Notifications HTTP/authz/cascade/ownership suites against live MongoDB 8, RTL suites (`ActivityNotifications.test.tsx`), and two-user manual live browser-to-API-to-MongoDB E2E flows across desktop and `390x844` mobile viewports | 🔵 |
+| 2026-12-04 | Phase 15     | Sprint C fast-track: implemented Real-Time Collaboration (`createRealtimeServer`, JWT socket auth, Phase 5 room authz, `BoardPresenceRegistry`, `RealtimeGateway`, immediate revocation room eviction, `SocketProvider`, `BoardPresenceBar`, React Query cache sync) | 🟢 |
+| 2026-12-04 | Verification | Verified Socket.IO handshake auth, room authz, live broadcasts, presence lifecycle, and eviction tests (`realtime.integration.test.ts`), RTL socket tests (`RealtimeCollaboration.test.tsx`), and simultaneous two-user live browser E2E sync on `http://localhost:5173` | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2647,7 +2653,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Phases 3–14 (Auth, Authorization, Organizations, Members, Boards, Lists, Cards, Comments, Labels, Activity, and Notifications) are implemented and verified against automated Vitest/Supertest/RTL suites and live `mongo:8` integration runs, including manual live browser-to-API-to-MongoDB verification for Lists, Cards, Comments, Labels, Activity, and Notifications. The next fast-track milestone is **Sprint C: Phase 15 (Real-Time Collaboration)**, followed by UX polish and automated CI browser E2E in Phase 17.
+Phases 3–15 (Auth, Authorization, Organizations, Members, Boards, Lists, Cards, Comments, Labels, Activity, Notifications, and Real-Time Collaboration) are implemented and verified against automated Vitest/Supertest/RTL/Socket.IO suites and live `mongo:8` integration runs, including interactive two-user live browser-to-API-to-MongoDB verification. The next fast-track milestone is **Sprint D: Phase 16 (Frontend UX) + Phase 17 (Automated CI/E2E Testing)**, followed by deployment hardening in Phases 18–20.
 
 ```text
 Current Focus
@@ -2659,7 +2665,7 @@ Current Focus
 │   └── Implemented; dedicated live browser-to-API/MongoDB acceptance checks remain
 │
 ├── Phase 5 — Authorization
-│   └── Verified against live HTTP API + MongoDB 8 (Phases 6–14 wired)
+│   └── Verified against live HTTP API + MongoDB 8 (Phases 6–15 wired)
 │
 ├── Phase 6 — Organizations
 │   └── Backend + live MongoDB 8 verified; frontend implemented (dedicated live browser E2E pending)
@@ -2688,15 +2694,18 @@ Current Focus
 ├── Phase 14 — Notifications
 │   └── Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending)
 │
-└── Sprint C: Phase 15 (Real-Time Collaboration)
-    └── Next fast-track implementation sprint (Socket.IO auth, rooms, live sync)
+├── Phase 15 — Real-Time Collaboration
+│   └── Verified (Socket.IO auth/rooms/emitters/presence/eviction + RTL + two-user live browser E2E verified; CI E2E pending)
+│
+└── Sprint D: Phases 16–17 (Frontend UX & Automated E2E Testing)
+    └── Next fast-track implementation sprint
 ```
 
 ## Known Limitations & Operational Assumptions
 
 * **Standalone MongoDB Multi-Collection Cascades:** On standalone `mongo:8` without replica-set transactions, parent deletion (`OrganizationService.deleteOrganization`, `BoardService.deleteBoard`, `ListService.deleteList`) deletes/compacts the parent resource first and then runs child cascade cleanup inside `try/catch`, failing loudly (`500 INTERNAL_ERROR`) with structured logs if cleanup fails rather than ignoring orphaned child records. Recovering from a rare mid-cascade failure on standalone MongoDB requires operator reconciliation or replica-set transactions.
 * **List/Card Position Isolation (`TEMP_POSITION_OFFSET = 1_000_000`):** Two-phase reordering and moves reserve temporary positions at `1_000_000 + offset` and bound-retry when encountering temporary slots. This assumes fewer than `1_000_000` active/archived items in a single ordering scope (`boardId` for lists, `listId` for cards) and treats stranded failed-rollback temporary positions identically to transient in-flight moves until resolved.
-* **Manual vs Automated Browser E2E:** Browser E2E verification for Lists, Cards, Comments, Labels, Activity, and Notifications was conducted interactively against the live Express + Vite + `mongo:8` stack rather than a repeatable Playwright/Cypress CI suite (scheduled for Phase 17).
+* **Manual vs Automated Browser E2E:** Browser E2E verification for Lists, Cards, Comments, Labels, Activity, Notifications, and Real-Time Collaboration was conducted interactively against the live Express + Socket.IO + Vite + `mongo:8` stack rather than a repeatable Playwright/Cypress CI suite (scheduled for Phase 17).
 
 Update this section whenever the active phase changes.
 
@@ -2729,11 +2738,12 @@ The security design covers the following controls. Current implementation status
 * Card routes (`/api/v1/boards/:boardId/cards`, `/api/v1/lists/:listId/cards`, `/api/v1/cards/:cardId`, `/api/v1/cards/:cardId/move`) reusing Phase 5 `AuthorizationService` (dual org+board membership checks, viewer mutation blocks, `CARD_ASSIGN` enforcement, cross-board move/target-list IDOR guards, active-org-member assignee validation, two-phase move concurrency/rollback guards, and list/board/org/member cascades)
 * Comment & Label routes (`/api/v1/cards/:cardId/comments`, `/api/v1/comments/:commentId`, `/api/v1/boards/:boardId/labels`, `/api/v1/labels/:labelId`, `/api/v1/cards/:cardId/labels/:labelId`) enforcing author/admin comment moderation, cross-board label IDOR checks, and parent cascades
 * Activity & Notification routes (`/api/v1/organizations/:organizationId/activity`, `/api/v1/boards/:boardId/activity`, `/api/v1/cards/:cardId/activity`, `/api/v1/notifications/*`) enforcing Phase 5 workspace/board/card read permissions and strict `recipientId === actor.id` ownership guards
+* Socket.IO server (`createRealtimeServer`) enforcing JWT access-token handshake verification, Zod socket payload validation, Phase 5 room authorization (`board:join`, `organization:join`), isolated `user:${userId}` notification rooms, and immediate socket eviction on board/organization membership removal
 
 **Planned, not yet implemented:**
 
-* Socket authentication and authorization (Phase 15)
 * UX polish, offline/error boundaries, and automated CI browser E2E (Phases 16–17)
+* Production deployment & monitoring hardening (Phases 18–20)
 
 ---
 
