@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
 import { CardDetailModal, useBoardCards, type Card } from '../../cards';
+import { BoardLabelsManager, useBoardLabels } from '../../labels';
 import { useBoardLists } from '../hooks/useBoardLists';
 import type { BoardRole, OrganizationRole } from '../types';
 import { canMutateLists } from '../utils/validation';
@@ -23,6 +24,8 @@ export function BoardListsCanvas({
 }: BoardListsCanvasProps) {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showLabelsPanel, setShowLabelsPanel] = useState(false);
+  const [selectedLabelFilterId, setSelectedLabelFilterId] = useState('');
   const [draggedListId, setDraggedListId] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -59,8 +62,24 @@ export function BoardListsCanvas({
     deletingCardId,
   } = useBoardCards({ boardId, includeArchived });
 
+  const {
+    labels: boardLabels,
+    labelMap,
+    createLabel,
+    updateLabel,
+    deleteLabel,
+    assignLabelToCard,
+    removeLabelFromCard,
+    isCreating: isCreatingLabel,
+    updatingLabelId,
+    deletingLabelId,
+    togglingCardLabelId,
+  } = useBoardLabels(boardId);
+
   useEffect(() => {
     setShowCreateForm(false);
+    setShowLabelsPanel(false);
+    setSelectedLabelFilterId('');
     setDraggedListId(null);
     setSelectedCard(null);
     setActionError(null);
@@ -70,9 +89,17 @@ export function BoardListsCanvas({
 
   const activeLists = useMemo(() => lists.filter((list) => !list.isArchived), [lists]);
 
+  const visibleCards = useMemo(
+    () =>
+      selectedLabelFilterId
+        ? cards.filter((card) => card.labelIds.includes(selectedLabelFilterId))
+        : cards,
+    [cards, selectedLabelFilterId],
+  );
+
   const cardsByList = useMemo(() => {
     const grouped = new Map<string, Card[]>();
-    for (const card of cards) {
+    for (const card of visibleCards) {
       const existing = grouped.get(card.listId);
       if (existing) {
         existing.push(card);
@@ -84,7 +111,7 @@ export function BoardListsCanvas({
       group.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
     }
     return grouped;
-  }, [cards]);
+  }, [visibleCards]);
 
   const modalCard = useMemo(
     () =>
@@ -159,6 +186,18 @@ export function BoardListsCanvas({
             <span>Show archived lists</span>
           </label>
 
+          <Button
+            size="sm"
+            variant={showLabelsPanel ? 'secondary' : 'ghost'}
+            onClick={() => setShowLabelsPanel((prev) => !prev)}
+          >
+            {showLabelsPanel
+              ? 'Hide labels'
+              : selectedLabelFilterId
+                ? `Labels (${boardLabels.length} · filtered)`
+                : `Labels (${boardLabels.length})`}
+          </Button>
+
           {canMutate ? (
             <Button
               size="sm"
@@ -173,6 +212,23 @@ export function BoardListsCanvas({
           ) : null}
         </div>
       </div>
+
+      {showLabelsPanel ? (
+        <div className="org-members__add-box">
+          <BoardLabelsManager
+            labels={boardLabels}
+            canMutate={canMutate}
+            isCreating={isCreatingLabel}
+            updatingLabelId={updatingLabelId}
+            deletingLabelId={deletingLabelId}
+            selectedLabelFilterId={selectedLabelFilterId}
+            onSelectLabelFilter={setSelectedLabelFilterId}
+            onCreateLabel={createLabel}
+            onUpdateLabel={updateLabel}
+            onDeleteLabel={deleteLabel}
+          />
+        </div>
+      ) : null}
 
       {actionError ? <Alert variant="error">{actionError}</Alert> : null}
 
@@ -229,6 +285,7 @@ export function BoardListsCanvas({
                 key={list.id}
                 list={list}
                 cards={cardsByList.get(list.id) ?? []}
+                labelMap={labelMap}
                 isLoadingCards={isLoadingCards}
                 isCreatingCard={creatingListId === list.id}
                 activeIndex={activeIndex}
@@ -256,14 +313,19 @@ export function BoardListsCanvas({
           card={modalCard}
           lists={activeLists.length > 0 ? activeLists : lists}
           cardsByList={cardsByList}
+          boardLabels={boardLabels}
+          boardRole={boardRole}
           organizationId={organizationId}
           canMutate={canMutate}
           isUpdating={updatingCardId === modalCard.id}
           isMoving={movingCardId === modalCard.id}
           isDeleting={deletingCardId === modalCard.id}
+          togglingLabelId={togglingCardLabelId}
           onUpdateCard={updateCard}
           onMoveCard={moveCard}
           onDeleteCard={deleteCard}
+          onAssignLabel={assignLabelToCard}
+          onRemoveLabel={removeLabelFromCard}
           onRefetchBoardCards={refetchCards}
           onClose={() => setSelectedCard(null)}
         />

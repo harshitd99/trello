@@ -17,6 +17,7 @@ import { AuthProvider } from '../src/features/auth';
 import * as authApi from '../src/features/auth/api/authApi';
 import * as boardsApi from '../src/features/boards/api/boardsApi';
 import * as cardsApi from '../src/features/cards/api/cardsApi';
+import * as labelsApi from '../src/features/labels/api/labelsApi';
 import * as membersApi from '../src/features/members/api/membersApi';
 import * as organizationsApi from '../src/features/organizations/api/organizationsApi';
 import { tokenStore } from '../src/services/tokenStore';
@@ -175,6 +176,7 @@ describe('Boards dashboard, workspace, settings, members, and permission-aware U
       expiresIn: '15m',
     });
     vi.spyOn(cardsApi, 'listBoardCardsRequest').mockResolvedValue(makePaginated([]));
+    vi.spyOn(labelsApi, 'listBoardLabelsRequest').mockResolvedValue(makePaginated([]));
     vi.spyOn(authApi, 'getMeRequest').mockResolvedValue({ user: mockUser });
     vi.spyOn(membersApi, 'listOrganizationMembersRequest').mockResolvedValue(
       makePaginated<OrganizationMemberDto>([orgBob, orgCarolViewer]),

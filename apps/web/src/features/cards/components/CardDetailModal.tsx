@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
-import type { List } from '@trello/types';
+import type { BoardRole, Label, List } from '@trello/types';
 import { Alert, Button, Input, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
+import { CardCommentsSection } from '../../comments';
+import { CardLabelPicker } from '../../labels';
 import { getCardDetailQueryKey, getCardRequest } from '../api/cardsApi';
 import type {
   Card,
@@ -19,14 +21,19 @@ export interface CardDetailModalProps {
   card: Card;
   lists: readonly List[];
   cardsByList: ReadonlyMap<string, readonly Card[]>;
+  boardLabels?: readonly Label[];
+  boardRole?: BoardRole;
   organizationId: string | undefined;
   canMutate: boolean;
   isUpdating: boolean;
   isMoving: boolean;
   isDeleting: boolean;
+  togglingLabelId?: string | null;
   onUpdateCard: (cardId: string, input: UpdateCardInput) => Promise<Card>;
   onMoveCard: (cardId: string, input: MoveCardInput) => Promise<Card>;
   onDeleteCard: (cardId: string) => Promise<DeleteCardPayload>;
+  onAssignLabel?: (cardId: string, labelId: string) => Promise<Card>;
+  onRemoveLabel?: (cardId: string, labelId: string) => Promise<Card>;
   onRefetchBoardCards?: () => Promise<void>;
   onClose: () => void;
 }
@@ -35,14 +42,19 @@ export function CardDetailModal({
   card,
   lists,
   cardsByList,
+  boardLabels = [],
+  boardRole,
   organizationId,
   canMutate,
   isUpdating,
   isMoving,
   isDeleting,
+  togglingLabelId = null,
   onUpdateCard,
   onMoveCard,
   onDeleteCard,
+  onAssignLabel,
+  onRemoveLabel,
   onRefetchBoardCards,
   onClose,
 }: CardDetailModalProps) {
@@ -320,6 +332,23 @@ export function CardDetailModal({
             </div>
           ) : null}
         </form>
+
+        {onAssignLabel && onRemoveLabel ? (
+          <CardLabelPicker
+            cardId={activeCard.id}
+            selectedLabelIds={activeCard.labelIds}
+            boardLabels={boardLabels}
+            canMutate={canMutate}
+            togglingLabelId={togglingLabelId}
+            onAssignLabel={onAssignLabel}
+            onRemoveLabel={onRemoveLabel}
+            onAfterChange={async () => {
+              await detailQuery.refetch();
+            }}
+          />
+        ) : null}
+
+        <CardCommentsSection cardId={activeCard.id} boardRole={boardRole} canMutate={canMutate} />
 
         {canMutate ? (
           <div className="card-modal__section">

@@ -1,4 +1,5 @@
 import { useEffect, useState, type DragEvent, type FormEvent } from 'react';
+import type { Label } from '@trello/types';
 import { Alert, Button, Input, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
 import { CardItem, CreateCardForm, type Card, type CreateCardInput } from '../../cards';
@@ -8,6 +9,7 @@ import { validateUpdateListNameForm } from '../utils/validation';
 export interface ListColumnProps {
   list: List;
   cards?: readonly Card[];
+  labelMap?: ReadonlyMap<string, Label>;
   isLoadingCards?: boolean;
   isCreatingCard?: boolean;
   activeIndex: number;
@@ -29,6 +31,7 @@ export interface ListColumnProps {
 export function ListColumn({
   list,
   cards = [],
+  labelMap,
   isLoadingCards = false,
   isCreatingCard = false,
   activeIndex,
@@ -219,7 +222,11 @@ export function ListColumn({
           <div className="card-list" role="list" aria-label={`Cards in ${list.name}`}>
             {cards.map((card) => (
               <div key={card.id} role="listitem">
-                <CardItem card={card} onOpen={(selected) => onOpenCard?.(selected)} />
+                <CardItem
+                  card={card}
+                  labelMap={labelMap}
+                  onOpen={(selected) => onOpenCard?.(selected)}
+                />
               </div>
             ))}
           </div>
