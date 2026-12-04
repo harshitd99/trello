@@ -162,6 +162,12 @@ export class ListService {
       throw AppError.badRequest('Duplicate list IDs are not allowed');
     }
 
+    await this.authorizationService.assertBoardListIds(context.actor, {
+      boardId: context.boardId!,
+      permission: PERMISSIONS.LIST_UPDATE,
+      listIds: input.listIds,
+    });
+
     const result = await this.listRepository.reorderLists(context.boardId!, input.listIds);
 
     this.logger.info(

@@ -179,6 +179,7 @@ function createListTestHarness(options: { yieldBeforeWrite?: boolean } = {}) {
 
   return {
     app,
+    boardRepository,
     orgMembershipRepository,
     boardMembershipRepository,
     listRepository,
@@ -591,13 +592,44 @@ describe('Lists API, ordering, authorization, concurrency, and Phase 8/9 securit
       expect(
         (
           await request(app)
+            .post(`/api/v1/boards/${boardA1.id}/lists`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ name: 'Denied Create' })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await request(app)
+            .patch(`/api/v1/boards/${boardA1.id}/lists/reorder`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ listIds: [listA1Second.id, listA1.id] })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await request(app)
             .get(`/api/v1/lists/${listA1.id}`)
+            .set('Authorization', `Bearer ${token}`)
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await request(app)
+            .patch(`/api/v1/lists/${listA1.id}`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ name: 'Denied Patch' })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await request(app)
+            .delete(`/api/v1/lists/${listA1.id}`)
             .set('Authorization', `Bearer ${token}`)
         ).status,
       ).toBe(403);
     }
 
-    // 5. Cross-board IDOR in reorder: supplying listA2 or listB1 for boardA1 is rejected (403).
+    // 5. Cross-board IDOR in reorder: supplying listA2 or listB1 for boardA1 is rejected (403) inside AuthorizationService.
     expect(
       (
         await request(app)
@@ -615,6 +647,63 @@ describe('Lists API, ordering, authorization, concurrency, and Phase 8/9 securit
       ).status,
     ).toBe(403);
 
+    // 5b. Board-level demotion to viewer & board membership removal immediately revoke List mutations.
+    const demoteRes = await request(app)
+      .patch(`/api/v1/boards/${boardA1.id}/members/${boardMemberRecord.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ role: 'viewer' });
+    expect(demoteRes.status).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/boards/${boardA1.id}/lists`)
+          .set('Authorization', `Bearer ${boardMember.token}`)
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await request(app)
+          .post(`/api/v1/boards/${boardA1.id}/lists`)
+          .set('Authorization', `Bearer ${boardMember.token}`)
+          .send({ name: 'Denied After Board Demotion' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/lists/${listA1.id}`)
+          .set('Authorization', `Bearer ${boardMember.token}`)
+          .send({ name: 'Denied After Board Demotion' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .delete(`/api/v1/lists/${listA1.id}`)
+          .set('Authorization', `Bearer ${boardMember.token}`)
+      ).status,
+    ).toBe(403);
+
+    const removeBoardMemberRes = await request(app)
+      .delete(`/api/v1/boards/${boardA1.id}/members/${boardMemberRecord.id}`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(removeBoardMemberRes.status).toBe(200);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/boards/${boardA1.id}/lists`)
+          .set('Authorization', `Bearer ${boardMember.token}`)
+      ).status,
+    ).toBe(403);
+
+    // Re-add boardMember before testing stale BoardMembership after org membership removal.
+    const restoredBoardMemberRecord = await addBoardMember(
+      owner,
+      boardA1.id,
+      boardMember.user.id,
+      'member',
+    );
+
     // 6. Stale BoardMembership without OrganizationMembership cannot access lists!
     await orgMembershipRepository.removeMember({
       organizationId: orgA.id,
@@ -622,8 +711,8 @@ describe('Lists API, ordering, authorization, concurrency, and Phase 8/9 securit
       allowedCurrentRoles: ['member'],
       excludedUserIds: [],
     });
-    // Even if boardMemberRecord still existed in boardMembershipRepository:
-    expect(await boardMembershipRepository.findById(boardMemberRecord.id)).not.toBeNull();
+    // Even if restoredBoardMemberRecord still existed in boardMembershipRepository:
+    expect(await boardMembershipRepository.findById(restoredBoardMemberRecord.id)).not.toBeNull();
     expect(
       (
         await request(app)
@@ -648,7 +737,7 @@ describe('Lists API, ordering, authorization, concurrency, and Phase 8/9 securit
     const owner = await registerActor('lrace_owner', 'lrace.owner@example.com', 'LRace Owner');
     const member = await registerActor('lrace_member', 'lrace.member@example.com', 'LRace Member');
     const org = await createOrg(owner, 'Race Org');
-    const orgMem = await addOrgMember(owner, org.id, member.user.id, 'member');
+    await addOrgMember(owner, org.id, member.user.id, 'member');
     const board = await createBoard(owner, org.id, 'Race Board');
     await addBoardMember(owner, board.id, member.user.id, 'member');
 
@@ -694,31 +783,152 @@ describe('Lists API, ordering, authorization, concurrency, and Phase 8/9 securit
     ).body.data as List[];
     expect(remaining.map((l) => l.position)).toEqual([0, 1]);
 
-    // 3. Simultaneous org role downgrade to viewer vs list creation:
-    const [downgradeRes, memberCreateRes] = await Promise.all([
-      request(app)
-        .patch(`/api/v1/organizations/${org.id}/members/${orgMem.id}`)
-        .set('Authorization', `Bearer ${owner.token}`)
-        .send({ role: 'viewer' }),
-      request(app)
-        .post(`/api/v1/boards/${board.id}/lists`)
-        .set('Authorization', `Bearer ${member.token}`)
-        .send({ name: 'Post Downgrade' }),
-    ]);
+    // 3. Deterministic barrier-based concurrent org role downgrade and membership removal during in-flight List operations.
+    const {
+      app: raceApp,
+      listRepository: raceListRepo,
+      orgMembershipRepository: raceOrgMemRepo,
+      registerActor: raceRegister,
+      createOrg: raceCreateOrg,
+      addOrgMember: raceAddOrgMember,
+      createBoard: raceCreateBoard,
+      addBoardMember: raceAddBoardMember,
+    } = createListTestHarness({ yieldBeforeWrite: true });
+
+    const rOwner = await raceRegister('b_owner', 'b.owner@example.com', 'B Owner');
+    const rMember = await raceRegister('b_member', 'b.member@example.com', 'B Member');
+    const rMember2 = await raceRegister('b_member2', 'b.member2@example.com', 'B Member 2');
+    const rOrg = await raceCreateOrg(rOwner, 'Barrier Org');
+    const rOrgMem1 = await raceAddOrgMember(rOwner, rOrg.id, rMember.user.id, 'member');
+    const rOrgMem2 = await raceAddOrgMember(rOwner, rOrg.id, rMember2.user.id, 'member');
+    const rBoard = await raceCreateBoard(rOwner, rOrg.id, 'Barrier Board');
+    const rBoardMem1 = await raceAddBoardMember(rOwner, rBoard.id, rMember.user.id, 'member');
+    await raceAddBoardMember(rOwner, rBoard.id, rMember2.user.id, 'member');
+
+    const seededList = (
+      await request(raceApp)
+        .post(`/api/v1/boards/${rBoard.id}/lists`)
+        .set('Authorization', `Bearer ${rOwner.token}`)
+        .send({ name: 'Existing' })
+    ).body.data as List;
+
+    // 3a. Pause rMember's in-flight POST /lists before authorization loads org membership,
+    // downgrade org role to viewer, then resume -> deterministically 403.
+    const origOrgLookup = raceOrgMemRepo.findByOrganizationAndUser.bind(raceOrgMemRepo);
+    let pauseDowngrade = true;
+    let enteredDowngrade!: () => void;
+    const downgradeEnteredPromise = new Promise<void>((resolve) => {
+      enteredDowngrade = resolve;
+    });
+    let releaseDowngrade!: () => void;
+    const downgradeReleasePromise = new Promise<void>((resolve) => {
+      releaseDowngrade = resolve;
+    });
+
+    raceOrgMemRepo.findByOrganizationAndUser = async (organizationId, userId) => {
+      if (pauseDowngrade && userId === rMember.user.id) {
+        pauseDowngrade = false;
+        enteredDowngrade();
+        await downgradeReleasePromise;
+      }
+      return origOrgLookup(organizationId, userId);
+    };
+
+    const inFlightCreatePromise = request(raceApp)
+      .post(`/api/v1/boards/${rBoard.id}/lists`)
+      .set('Authorization', `Bearer ${rMember.token}`)
+      .send({ name: 'Blocked Mid-Flight' })
+      .then((res) => res);
+
+    await downgradeEnteredPromise;
+    const downgradeRes = await request(raceApp)
+      .patch(`/api/v1/organizations/${rOrg.id}/members/${rOrgMem1.id}`)
+      .set('Authorization', `Bearer ${rOwner.token}`)
+      .send({ role: 'viewer' });
     expect(downgradeRes.status).toBe(200);
-    // Subsequent request after downgrade is guaranteed 403.
-    expect([201, 403]).toContain(memberCreateRes.status);
-    expect(
-      (
-        await request(app)
-          .post(`/api/v1/boards/${board.id}/lists`)
-          .set('Authorization', `Bearer ${member.token}`)
-          .send({ name: 'Definitely Denied' })
-      ).status,
-    ).toBe(403);
+    releaseDowngrade();
+
+    const inFlightCreateRes = await inFlightCreatePromise;
+    expect(inFlightCreateRes.status).toBe(403);
+
+    // 3b. Pause rMember2's in-flight PATCH /lists/:id at list lookup before membership checks,
+    // remove org membership completely, then resume -> deterministically 403.
+    const origListFindById = raceListRepo.findById.bind(raceListRepo);
+    let pauseRemoval = true;
+    let enteredRemoval!: () => void;
+    const removalEnteredPromise = new Promise<void>((resolve) => {
+      enteredRemoval = resolve;
+    });
+    let releaseRemoval!: () => void;
+    const removalReleasePromise = new Promise<void>((resolve) => {
+      releaseRemoval = resolve;
+    });
+
+    raceListRepo.findById = async (listId) => {
+      if (pauseRemoval) {
+        pauseRemoval = false;
+        enteredRemoval();
+        await removalReleasePromise;
+      }
+      return origListFindById(listId);
+    };
+
+    const inFlightPatchPromise = request(raceApp)
+      .patch(`/api/v1/lists/${seededList.id}`)
+      .set('Authorization', `Bearer ${rMember2.token}`)
+      .send({ name: 'Removed Mid-Flight' })
+      .then((res) => res);
+
+    await removalEnteredPromise;
+    const orgRemoveRes = await request(raceApp)
+      .delete(`/api/v1/organizations/${rOrg.id}/members/${rOrgMem2.id}`)
+      .set('Authorization', `Bearer ${rOwner.token}`);
+    expect(orgRemoveRes.status).toBe(200);
+    releaseRemoval();
+
+    const inFlightPatchRes = await inFlightPatchPromise;
+    expect(inFlightPatchRes.status).toBe(403);
+
+    // 3c. Also verify board-member removal revokes an in-flight GET /lists/:id deterministically.
+    await request(raceApp)
+      .patch(`/api/v1/organizations/${rOrg.id}/members/${rOrgMem1.id}`)
+      .set('Authorization', `Bearer ${rOwner.token}`)
+      .send({ role: 'member' });
+    pauseRemoval = true;
+    let enteredBoardRemoval!: () => void;
+    const boardRemovalEnteredPromise = new Promise<void>((resolve) => {
+      enteredBoardRemoval = resolve;
+    });
+    let releaseBoardRemoval!: () => void;
+    const boardRemovalReleasePromise = new Promise<void>((resolve) => {
+      releaseBoardRemoval = resolve;
+    });
+    raceListRepo.findById = async (listId) => {
+      if (pauseRemoval) {
+        pauseRemoval = false;
+        enteredBoardRemoval();
+        await boardRemovalReleasePromise;
+      }
+      return origListFindById(listId);
+    };
+
+    const inFlightGetPromise = request(raceApp)
+      .get(`/api/v1/lists/${seededList.id}`)
+      .set('Authorization', `Bearer ${rMember.token}`)
+      .then((res) => res);
+
+    await boardRemovalEnteredPromise;
+    const boardRemoveRes = await request(raceApp)
+      .delete(`/api/v1/boards/${rBoard.id}/members/${rBoardMem1.id}`)
+      .set('Authorization', `Bearer ${rOwner.token}`);
+    expect(boardRemoveRes.status).toBe(200);
+    releaseBoardRemoval();
+
+    const inFlightGetRes = await inFlightGetPromise;
+    expect(inFlightGetRes.status).toBe(403);
   });
 
-  it('rejects forged or mismatched AuthorizedContext in direct ListService calls', async () => {
+  it('rejects forged or mismatched AuthorizedContext in direct ListService calls across all methods', async () => {
     const harness = createListTestHarness();
     const service = new ListService({
       listRepository: harness.listRepository,
@@ -726,28 +936,125 @@ describe('Lists API, ordering, authorization, concurrency, and Phase 8/9 securit
     });
 
     const owner = await harness.registerActor('lsvc_owner', 'lsvc.owner@example.com', 'LSvc Owner');
+    const other = await harness.registerActor('lsvc_other', 'lsvc.other@example.com', 'LSvc Other');
     const org = await harness.createOrg(owner, 'Service Org');
+    await harness.addOrgMember(owner, org.id, other.user.id, 'admin');
     const board1 = await harness.createBoard(owner, org.id, 'Board 1');
     const board2 = await harness.createBoard(owner, org.id, 'Board 2');
+    await harness.addBoardMember(owner, board1.id, other.user.id, 'admin');
 
     const list1 = await service.createList(owner.user, board1.id, { name: 'L1' });
     const list2 = await service.createList(owner.user, board2.id, { name: 'L2' });
 
+    const ctxBoard1Read = await harness.authorizationService.authorizeBoard(owner.user, {
+      boardId: board1.id,
+      permission: PERMISSIONS.LIST_READ,
+    });
+    const ctxBoard1Update = await harness.authorizationService.authorizeBoard(owner.user, {
+      boardId: board1.id,
+      permission: PERMISSIONS.LIST_UPDATE,
+    });
     const ctxList1Read = await harness.authorizationService.authorizeList(owner.user, {
       permission: PERMISSIONS.LIST_READ,
       listId: list1.id,
     });
+    const ctxList1Delete = await harness.authorizationService.authorizeList(owner.user, {
+      permission: PERMISSIONS.LIST_DELETE,
+      listId: list1.id,
+    });
+    const forgedUnminted = JSON.parse(JSON.stringify(ctxBoard1Read)) as typeof ctxBoard1Read;
 
+    // listBoardLists
+    await expect(
+      service.listBoardLists(owner.user, board2.id, {}, ctxBoard1Read),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.listBoardLists(owner.user, board1.id, {}, ctxBoard1Update),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.listBoardLists(other.user, board1.id, {}, ctxBoard1Read),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.listBoardLists(owner.user, board1.id, {}, forgedUnminted),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+
+    // getList
     await expect(service.getList(owner.user, list2.id, ctxList1Read)).rejects.toMatchObject({
       statusCode: 403,
       code: 'FORBIDDEN',
     });
-    await expect(
-      service.updateList(owner.user, list1.id, { name: 'Hacked' }, ctxList1Read),
-    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(service.getList(other.user, list1.id, ctxList1Read)).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
     await expect(service.getList(owner.user, list1.id, { ...ctxList1Read })).rejects.toMatchObject({
       statusCode: 403,
       code: 'FORBIDDEN',
     });
+
+    // createList
+    await expect(
+      service.createList(owner.user, board2.id, { name: 'Bad' }, ctxBoard1Read),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.createList(owner.user, board1.id, { name: 'Bad' }, ctxBoard1Read),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.createList(other.user, board1.id, { name: 'Bad' }, ctxBoard1Update),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.createList(owner.user, board1.id, { name: 'Bad' }, forgedUnminted),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+
+    // updateList
+    await expect(
+      service.updateList(owner.user, list1.id, { name: 'Hacked' }, ctxList1Read),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.updateList(owner.user, list2.id, { name: 'Hacked' }, ctxList1Delete),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.updateList(other.user, list1.id, { name: 'Hacked' }, ctxList1Delete),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+
+    // reorderLists
+    await expect(
+      service.reorderLists(owner.user, board2.id, { listIds: [list2.id] }, ctxBoard1Update),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.reorderLists(owner.user, board1.id, { listIds: [list1.id] }, ctxBoard1Read),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.reorderLists(other.user, board1.id, { listIds: [list1.id] }, ctxBoard1Update),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    await expect(
+      service.reorderLists(owner.user, board1.id, { listIds: [list1.id] }, { ...ctxBoard1Update }),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+    // Cross-board listId supplied with valid board1 context is rejected by AuthorizationService.
+    await expect(
+      service.reorderLists(
+        owner.user,
+        board1.id,
+        { listIds: [list1.id, list2.id] },
+        ctxBoard1Update,
+      ),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+
+    // deleteList
+    await expect(service.deleteList(owner.user, list2.id, ctxList1Delete)).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+    await expect(service.deleteList(owner.user, list1.id, ctxList1Read)).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+    await expect(service.deleteList(other.user, list1.id, ctxList1Delete)).rejects.toMatchObject({
+      statusCode: 403,
+      code: 'FORBIDDEN',
+    });
+    await expect(
+      service.deleteList(owner.user, list1.id, { ...ctxList1Delete }),
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
   });
 });

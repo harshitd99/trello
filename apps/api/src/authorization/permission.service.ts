@@ -516,6 +516,21 @@ export class AuthorizationService {
       });
     }
 
+    if (input.boardId && list.boardId !== input.boardId) {
+      this.denyAndLog(
+        actor.id,
+        input.permission,
+        'RESOURCE_MISMATCH',
+        'List does not belong to the target board',
+        {
+          organizationId: list.organizationId,
+          boardId: input.boardId,
+          listId: list.id,
+          listBoardId: list.boardId,
+        },
+      );
+    }
+
     const [board, memberships] = await Promise.all([
       boardRepo.findById(list.boardId),
       this.loadBoardMemberships(list.organizationId, list.boardId, actor.id),
@@ -548,6 +563,40 @@ export class AuthorizationService {
       board: board!,
       list,
     });
+  }
+
+  /**
+   * Verifies that every existing list ID in a board-scoped batch operation
+   * (such as reorder) belongs to the authorized target board.
+   */
+  async assertBoardListIds(
+    actor: AuthorizationActor | null | undefined,
+    input: { boardId: string; permission: Permission; listIds: readonly string[] },
+  ): Promise<void> {
+    assertActorAuthenticated(actor);
+    const listRepo = assertRepo(this.repos.listRepository, 'listRepository');
+    const uniqueListIds = Array.from(new Set(input.listIds));
+    const lists = await Promise.all(uniqueListIds.map((listId) => listRepo.findById(listId)));
+
+    for (const list of lists) {
+      if (!list) {
+        continue;
+      }
+      if (list.boardId !== input.boardId) {
+        this.denyAndLog(
+          actor.id,
+          input.permission,
+          'RESOURCE_MISMATCH',
+          'List does not belong to the target board',
+          {
+            organizationId: list.organizationId,
+            boardId: input.boardId,
+            listId: list.id,
+            listBoardId: list.boardId,
+          },
+        );
+      }
+    }
   }
 
   async authorizeCard(

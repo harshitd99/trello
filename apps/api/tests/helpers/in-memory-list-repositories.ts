@@ -46,47 +46,63 @@ export class InMemoryListStore implements ListRepository {
   }
 
   async createList(input: CreateListRecordInput): Promise<CreateListRecordResult> {
-    if (this.yieldBeforeWrite) {
-      await Promise.resolve();
-    }
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const existing = Array.from(this.items.values())
+        .filter((item) => item.boardId === input.boardId)
+        .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
 
-    const existing = Array.from(this.items.values())
-      .filter((item) => item.boardId === input.boardId)
-      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+      if (this.yieldBeforeWrite) {
+        await Promise.resolve();
+      }
 
-    const insertPosition =
-      input.position === undefined
-        ? existing.length > 0
-          ? existing[existing.length - 1]!.position + 1
-          : 0
-        : Math.min(Math.max(0, Math.floor(input.position)), existing.length);
+      const current = Array.from(this.items.values())
+        .filter((item) => item.boardId === input.boardId)
+        .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
 
-    if (input.position !== undefined) {
-      for (const item of existing) {
-        if (item.position >= insertPosition) {
-          this.items.set(item.id, { ...item, position: item.position + 1 });
+      const insertPosition =
+        input.position === undefined
+          ? existing.length > 0
+            ? existing[existing.length - 1]!.position + 1
+            : 0
+          : Math.min(Math.max(0, Math.floor(input.position)), existing.length);
+
+      if (input.position === undefined) {
+        const occupied = current.some((item) => item.position === insertPosition);
+        if (occupied) {
+          continue;
+        }
+      } else {
+        if (current.length !== existing.length) {
+          continue;
+        }
+        for (const item of existing) {
+          if (item.position >= insertPosition) {
+            this.items.set(item.id, { ...item, position: item.position + 1 });
+          }
         }
       }
+
+      const now = new Date().toISOString();
+      const created: List = {
+        id: newId(),
+        boardId: input.boardId,
+        organizationId: input.organizationId,
+        name: input.name.trim(),
+        position: insertPosition,
+        isArchived: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      this.items.set(created.id, created);
+
+      return {
+        list: { ...created },
+        consistencyMode: 'compensating_fallback',
+      };
     }
 
-    const now = new Date().toISOString();
-    const created: List = {
-      id: newId(),
-      boardId: input.boardId,
-      organizationId: input.organizationId,
-      name: input.name.trim(),
-      position: insertPosition,
-      isArchived: false,
-      createdAt: now,
-      updatedAt: now,
-    };
-
-    this.items.set(created.id, created);
-
-    return {
-      list: { ...created },
-      consistencyMode: 'compensating_fallback',
-    };
+    throw AppError.conflict('List position conflict detected; please retry');
   }
 
   async updateList(

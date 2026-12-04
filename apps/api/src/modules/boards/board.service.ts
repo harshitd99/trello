@@ -225,7 +225,20 @@ export class BoardService {
     }
 
     if (this.onBoardDeleted) {
-      await this.onBoardDeleted(boardId);
+      try {
+        await this.onBoardDeleted(boardId);
+      } catch (cleanupError) {
+        this.logger.error(
+          {
+            err: cleanupError,
+            boardId: deleted.board.id,
+            organizationId: deleted.board.organizationId,
+            actorId: context.actor.id,
+          },
+          'Post-delete board cleanup failed after board deletion',
+        );
+        throw AppError.internal('Failed to complete board deletion cleanly', cleanupError);
+      }
     }
 
     this.logger.info(

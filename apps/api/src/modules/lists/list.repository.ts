@@ -17,6 +17,18 @@ import {
 } from './list.model.js';
 
 const MAX_AUTO_POSITION_ATTEMPTS = 6;
+const TEMP_POSITION_OFFSET = 1_000_000;
+const TEMP_RETRY_DELAY_MS = 15;
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function hasInFlightTempPositions(docs: readonly Pick<ListLeanDocument, 'position'>[]): boolean {
+  return docs.some((doc) => doc.position >= TEMP_POSITION_OFFSET);
+}
 
 export interface CreateListRecordInput {
   boardId: string;
@@ -158,6 +170,16 @@ export class MongooseListRepository implements ListRepository {
           .lean<{ position: number }>()
           .exec();
 
+        if (highest && highest.position >= TEMP_POSITION_OFFSET) {
+          if (attempt < MAX_AUTO_POSITION_ATTEMPTS - 1) {
+            await delayMs(TEMP_RETRY_DELAY_MS * (attempt + 1));
+            continue;
+          }
+          throw buildReorderConflictError(
+            'Board lists are currently being reordered; please retry',
+          );
+        }
+
         const nextPosition = highest ? highest.position + 1 : 0;
 
         try {
@@ -195,6 +217,14 @@ export class MongooseListRepository implements ListRepository {
         .sort({ position: 1, _id: 1 })
         .lean<ListLeanDocument[]>()
         .exec();
+
+      if (hasInFlightTempPositions(existing)) {
+        if (attempt < MAX_AUTO_POSITION_ATTEMPTS - 1) {
+          await delayMs(TEMP_RETRY_DELAY_MS * (attempt + 1));
+          continue;
+        }
+        throw buildReorderConflictError('Board lists are currently being reordered; please retry');
+      }
 
       const insertPosition = Math.min(requestedPosition, existing.length);
       const toShiftDesc = existing
@@ -276,10 +306,15 @@ export class MongooseListRepository implements ListRepository {
                   // Restore shifted lists in ascending oldPosition order so each vacated slot is free.
                   const restoreAsc = [...shifted].sort((a, b) => a.oldPosition - b.oldPosition);
                   for (const item of restoreAsc) {
-                    await ListModel.updateOne(
+                    const rollbackRes = await ListModel.updateOne(
                       { _id: item.id, boardId: boardObjectId, position: item.oldPosition + 1 },
                       { $set: { position: item.oldPosition } },
                     ).exec();
+                    if (rollbackRes.matchedCount !== 1) {
+                      throw buildReorderConflictError(
+                        'Compensating rollback could not restore shifted list position',
+                      );
+                    }
                   }
                 } catch (rollbackError) {
                   this.logger.error(
@@ -362,16 +397,33 @@ export class MongooseListRepository implements ListRepository {
 
     const boardId = String(existing.boardId);
     const boardObjectId = new mongoose.Types.ObjectId(boardId);
-    const allBoardLists = await ListModel.find({ boardId: boardObjectId })
-      .sort({ position: 1, _id: 1 })
-      .lean<ListLeanDocument[]>()
-      .exec();
+    let allBoardLists: ListLeanDocument[] = [];
+    for (let attempt = 0; attempt < MAX_AUTO_POSITION_ATTEMPTS; attempt += 1) {
+      allBoardLists = await ListModel.find({ boardId: boardObjectId })
+        .sort({ position: 1, _id: 1 })
+        .lean<ListLeanDocument[]>()
+        .exec();
+
+      if (!hasInFlightTempPositions(allBoardLists)) {
+        break;
+      }
+      if (attempt === MAX_AUTO_POSITION_ATTEMPTS - 1) {
+        throw buildReorderConflictError('Board lists are currently being reordered; please retry');
+      }
+      await delayMs(TEMP_RETRY_DELAY_MS * (attempt + 1));
+    }
+
+    if (!allBoardLists.some((doc) => String(doc._id) === listId)) {
+      return null;
+    }
 
     const orderedIds = allBoardLists.map((doc) => String(doc._id)).filter((id) => id !== listId);
     const targetIndex = Math.min(Math.max(0, Math.floor(input.position)), orderedIds.length);
     orderedIds.splice(targetIndex, 0, listId);
 
     const transitions = this.buildTransitions(allBoardLists, orderedIds);
+    const hasFieldUpdates = Object.keys(updateSet).length > 0;
+    const listObjectId = new mongoose.Types.ObjectId(listId);
 
     const { result, mode } = await runWithOptionalTransaction({
       client: this.transactionClient,
@@ -379,15 +431,24 @@ export class MongooseListRepository implements ListRepository {
       operationName: 'list:updateWithReorder',
       runTransactional: async (session) => {
         await this.applyTransitionsTransactional(boardObjectId, transitions, session);
-        const updated = await ListModel.findOneAndUpdate(
-          { _id: new mongoose.Types.ObjectId(listId), boardId: boardObjectId },
-          ...(Object.keys(updateSet).length > 0 ? [{ $set: updateSet }] : [{ $set: {} }]),
-          { new: true, runValidators: true, session },
-        )
-          .lean<ListLeanDocument>()
-          .exec();
+        const updated = hasFieldUpdates
+          ? await ListModel.findOneAndUpdate(
+              { _id: listObjectId, boardId: boardObjectId },
+              { $set: updateSet },
+              { new: true, runValidators: true, session },
+            )
+              .lean<ListLeanDocument>()
+              .exec()
+          : await ListModel.findOne({ _id: listObjectId, boardId: boardObjectId })
+              .session(session)
+              .lean<ListLeanDocument>()
+              .exec();
 
-        return updated ? toPublicList(updated) : null;
+        if (!updated) {
+          throw AppError.notFound('List not found');
+        }
+
+        return toPublicList(updated);
       },
       runCompensating: async () => {
         const applied = await this.applyTransitionsCompensating(
@@ -397,13 +458,17 @@ export class MongooseListRepository implements ListRepository {
         );
 
         try {
-          const updated = await ListModel.findOneAndUpdate(
-            { _id: new mongoose.Types.ObjectId(listId), boardId: boardObjectId },
-            ...(Object.keys(updateSet).length > 0 ? [{ $set: updateSet }] : [{ $set: {} }]),
-            { new: true, runValidators: true },
-          )
-            .lean<ListLeanDocument>()
-            .exec();
+          const updated = hasFieldUpdates
+            ? await ListModel.findOneAndUpdate(
+                { _id: listObjectId, boardId: boardObjectId },
+                { $set: updateSet },
+                { new: true, runValidators: true },
+              )
+                .lean<ListLeanDocument>()
+                .exec()
+            : await ListModel.findOne({ _id: listObjectId, boardId: boardObjectId })
+                .lean<ListLeanDocument>()
+                .exec();
 
           if (!updated) {
             throw AppError.notFound('List not found');
@@ -444,10 +509,21 @@ export class MongooseListRepository implements ListRepository {
     }
 
     const boardObjectId = new mongoose.Types.ObjectId(boardId);
-    const existingDocs = await ListModel.find({ boardId: boardObjectId })
-      .sort({ position: 1, _id: 1 })
-      .lean<ListLeanDocument[]>()
-      .exec();
+    let existingDocs: ListLeanDocument[] = [];
+    for (let attempt = 0; attempt < MAX_AUTO_POSITION_ATTEMPTS; attempt += 1) {
+      existingDocs = await ListModel.find({ boardId: boardObjectId })
+        .sort({ position: 1, _id: 1 })
+        .lean<ListLeanDocument[]>()
+        .exec();
+
+      if (!hasInFlightTempPositions(existingDocs)) {
+        break;
+      }
+      if (attempt === MAX_AUTO_POSITION_ATTEMPTS - 1) {
+        throw buildReorderConflictError('Board lists are currently being reordered; please retry');
+      }
+      await delayMs(TEMP_RETRY_DELAY_MS * (attempt + 1));
+    }
 
     const byId = new Map<string, ListLeanDocument>();
     for (const doc of existingDocs) {
@@ -530,137 +606,242 @@ export class MongooseListRepository implements ListRepository {
 
     const listObjectId = new mongoose.Types.ObjectId(listId);
 
-    const { result, mode } = await runWithOptionalTransaction({
-      client: this.transactionClient,
-      logger: this.logger,
-      operationName: 'list:deleteListCascade',
-      runTransactional: async (session) => {
-        const deleted = await ListModel.findOneAndDelete({ _id: listObjectId }, { session })
-          .lean<ListLeanDocument>()
-          .exec();
+    for (let attempt = 0; attempt < MAX_AUTO_POSITION_ATTEMPTS; attempt += 1) {
+      let shouldRetryForInFlight = false;
 
-        if (!deleted) {
-          return null;
-        }
-
-        const boardObjectId = new mongoose.Types.ObjectId(String(deleted.boardId));
-        const subsequent = await ListModel.find({
-          boardId: boardObjectId,
-          position: { $gt: deleted.position },
-        })
-          .sort({ position: 1, _id: 1 })
-          .session(session)
-          .lean<ListLeanDocument[]>()
-          .exec();
-
-        for (const doc of subsequent) {
-          const res = await ListModel.updateOne(
-            { _id: doc._id, boardId: boardObjectId, position: doc.position },
-            { $set: { position: doc.position - 1 } },
+      const { result, mode } = await runWithOptionalTransaction({
+        client: this.transactionClient,
+        logger: this.logger,
+        operationName: 'list:deleteListCascade',
+        runTransactional: async (session) => {
+          const deleted = await ListModel.findOneAndDelete(
+            { _id: listObjectId, position: { $lt: TEMP_POSITION_OFFSET } },
             { session },
-          ).exec();
+          )
+            .lean<ListLeanDocument>()
+            .exec();
 
-          if (res.matchedCount !== 1) {
-            throw buildReorderConflictError('Concurrent list modification during delete');
+          if (!deleted) {
+            const existingDoc = await ListModel.findById(listObjectId)
+              .select('position')
+              .session(session)
+              .lean<{ position: number }>()
+              .exec();
+            if (existingDoc && existingDoc.position >= TEMP_POSITION_OFFSET) {
+              shouldRetryForInFlight = true;
+            }
+            return null;
           }
-        }
 
-        return {
-          list: toPublicList(deleted),
-          shiftedCount: subsequent.length,
-        };
-      },
-      runCompensating: async () => {
-        const deleted = await ListModel.findOneAndDelete({ _id: listObjectId })
-          .lean<ListLeanDocument>()
-          .exec();
-
-        if (!deleted) {
-          return null;
-        }
-
-        const boardObjectId = new mongoose.Types.ObjectId(String(deleted.boardId));
-        const shifted: Array<{ id: mongoose.Types.ObjectId; oldPosition: number }> = [];
-
-        try {
+          const boardObjectId = new mongoose.Types.ObjectId(String(deleted.boardId));
           const subsequent = await ListModel.find({
             boardId: boardObjectId,
             position: { $gt: deleted.position },
           })
             .sort({ position: 1, _id: 1 })
+            .session(session)
             .lean<ListLeanDocument[]>()
             .exec();
 
+          if (hasInFlightTempPositions(subsequent)) {
+            throw buildReorderConflictError('Concurrent list reorder during delete');
+          }
+
           for (const doc of subsequent) {
-            const updated = await ListModel.findOneAndUpdate(
+            const res = await ListModel.updateOne(
               { _id: doc._id, boardId: boardObjectId, position: doc.position },
               { $set: { position: doc.position - 1 } },
-              { new: false },
-            )
-              .lean<ListLeanDocument>()
-              .exec();
+              { session },
+            ).exec();
 
-            if (!updated) {
+            if (res.matchedCount !== 1) {
               throw buildReorderConflictError('Concurrent list modification during delete');
             }
-
-            shifted.push({
-              id: new mongoose.Types.ObjectId(String(doc._id)),
-              oldPosition: doc.position,
-            });
           }
 
           return {
             list: toPublicList(deleted),
-            shiftedCount: shifted.length,
+            shiftedCount: subsequent.length,
           };
-        } catch (error) {
-          try {
-            // Shift back in descending oldPosition order so each target slot is free before restoring deleted doc.
-            const restoreDesc = [...shifted].sort((a, b) => b.oldPosition - a.oldPosition);
-            for (const item of restoreDesc) {
-              await ListModel.updateOne(
-                { _id: item.id, boardId: boardObjectId, position: item.oldPosition - 1 },
-                { $set: { position: item.oldPosition } },
-              ).exec();
-            }
+        },
+        runCompensating: async () => {
+          const deleted = await ListModel.findOneAndDelete({
+            _id: listObjectId,
+            position: { $lt: TEMP_POSITION_OFFSET },
+          })
+            .lean<ListLeanDocument>()
+            .exec();
 
-            await ListModel.create({
-              _id: new mongoose.Types.ObjectId(String(deleted._id)),
-              boardId: new mongoose.Types.ObjectId(String(deleted.boardId)),
-              organizationId: new mongoose.Types.ObjectId(String(deleted.organizationId)),
-              name: deleted.name,
-              position: deleted.position,
-              isArchived: deleted.isArchived,
-              createdAt: deleted.createdAt,
-              updatedAt: deleted.updatedAt,
-            });
-          } catch (rollbackError) {
-            this.logger.error(
-              {
-                err: rollbackError,
-                originalError: error,
-                listId,
-                boardId: String(deleted.boardId),
-              },
-              'Compensating rollback failed after standalone list deletion failure',
-            );
-            throw AppError.internal('Failed to complete list deletion cleanly', rollbackError);
+          if (!deleted) {
+            const existingDoc = await ListModel.findById(listObjectId)
+              .select('position')
+              .lean<{ position: number }>()
+              .exec();
+            if (existingDoc && existingDoc.position >= TEMP_POSITION_OFFSET) {
+              shouldRetryForInFlight = true;
+            }
+            return null;
           }
 
-          throw error;
-        }
-      },
-    });
+          const boardObjectId = new mongoose.Types.ObjectId(String(deleted.boardId));
+          const shiftedToTemp: PositionTransition[] = [];
+          const movedToFinal: PositionTransition[] = [];
 
-    if (!result) {
-      return null;
+          try {
+            if (deleted.position >= TEMP_POSITION_OFFSET) {
+              throw buildReorderConflictError('Concurrent list reorder during delete');
+            }
+
+            const subsequent = await ListModel.find({
+              boardId: boardObjectId,
+              position: { $gt: deleted.position },
+            })
+              .sort({ position: 1, _id: 1 })
+              .lean<ListLeanDocument[]>()
+              .exec();
+
+            if (hasInFlightTempPositions(subsequent)) {
+              throw buildReorderConflictError('Concurrent list reorder during delete');
+            }
+
+            const maxSubsequentPos =
+              subsequent.length > 0
+                ? subsequent[subsequent.length - 1]!.position
+                : deleted.position;
+            const tempBase = Math.max(
+              maxSubsequentPos + subsequent.length + 1000,
+              TEMP_POSITION_OFFSET,
+            );
+            const transitions: PositionTransition[] = subsequent.map((doc, idx) => ({
+              id: String(doc._id),
+              oldPosition: doc.position,
+              tempPosition: tempBase + idx,
+              finalPosition: doc.position - 1,
+            }));
+
+            for (const item of transitions) {
+              const step1 = await ListModel.findOneAndUpdate(
+                {
+                  _id: new mongoose.Types.ObjectId(item.id),
+                  boardId: boardObjectId,
+                  position: item.oldPosition,
+                },
+                { $set: { position: item.tempPosition } },
+                { new: false },
+              )
+                .lean<ListLeanDocument>()
+                .exec();
+
+              if (!step1) {
+                throw buildReorderConflictError('Concurrent list modification during delete');
+              }
+              shiftedToTemp.push(item);
+            }
+
+            for (const item of transitions) {
+              const step2 = await ListModel.findOneAndUpdate(
+                {
+                  _id: new mongoose.Types.ObjectId(item.id),
+                  boardId: boardObjectId,
+                  position: item.tempPosition,
+                },
+                { $set: { position: item.finalPosition } },
+                { new: false },
+              )
+                .lean<ListLeanDocument>()
+                .exec();
+
+              if (!step2) {
+                throw buildReorderConflictError('Concurrent list modification during delete');
+              }
+              movedToFinal.push(item);
+            }
+
+            return {
+              list: toPublicList(deleted),
+              shiftedCount: transitions.length,
+            };
+          } catch (error) {
+            try {
+              for (const item of movedToFinal) {
+                const res = await ListModel.updateOne(
+                  {
+                    _id: new mongoose.Types.ObjectId(item.id),
+                    boardId: boardObjectId,
+                    position: item.finalPosition,
+                  },
+                  { $set: { position: item.tempPosition } },
+                ).exec();
+                if (res.matchedCount !== 1) {
+                  throw buildReorderConflictError(
+                    'Compensating rollback could not revert compacted list position',
+                  );
+                }
+              }
+
+              for (const item of shiftedToTemp) {
+                const res = await ListModel.updateOne(
+                  {
+                    _id: new mongoose.Types.ObjectId(item.id),
+                    boardId: boardObjectId,
+                    position: item.tempPosition,
+                  },
+                  { $set: { position: item.oldPosition } },
+                ).exec();
+                if (res.matchedCount !== 1) {
+                  throw buildReorderConflictError(
+                    'Compensating rollback could not restore compacted list position',
+                  );
+                }
+              }
+
+              await ListModel.create({
+                _id: new mongoose.Types.ObjectId(String(deleted._id)),
+                boardId: new mongoose.Types.ObjectId(String(deleted.boardId)),
+                organizationId: new mongoose.Types.ObjectId(String(deleted.organizationId)),
+                name: deleted.name,
+                position: deleted.position,
+                isArchived: deleted.isArchived,
+                createdAt: deleted.createdAt,
+                updatedAt: deleted.updatedAt,
+              });
+            } catch (rollbackError) {
+              this.logger.error(
+                {
+                  err: rollbackError,
+                  originalError: error,
+                  listId,
+                  boardId: String(deleted.boardId),
+                },
+                'Compensating rollback failed after standalone list deletion failure',
+              );
+              throw AppError.internal('Failed to complete list deletion cleanly', rollbackError);
+            }
+
+            throw mapListDuplicateKeyError(error) ?? error;
+          }
+        },
+      });
+
+      if (shouldRetryForInFlight) {
+        if (attempt < MAX_AUTO_POSITION_ATTEMPTS - 1) {
+          await delayMs(TEMP_RETRY_DELAY_MS * (attempt + 1));
+          continue;
+        }
+        throw buildReorderConflictError('Board lists are currently being modified; please retry');
+      }
+
+      if (!result) {
+        return null;
+      }
+
+      return {
+        ...result,
+        consistencyMode: mode,
+      };
     }
 
-    return {
-      ...result,
-      consistencyMode: mode,
-    };
+    throw buildReorderConflictError('Board lists are currently being modified; please retry');
   }
 
   async deleteByBoardId(boardId: string): Promise<number> {
@@ -698,7 +879,7 @@ export class MongooseListRepository implements ListRepository {
       }
     }
 
-    const tempBase = maxPosition + existingDocs.length + 1000;
+    const tempBase = Math.max(maxPosition + existingDocs.length + 1000, TEMP_POSITION_OFFSET);
     const transitions: PositionTransition[] = [];
 
     targetSequence.forEach((id, index) => {
@@ -840,7 +1021,7 @@ export class MongooseListRepository implements ListRepository {
     try {
       // First clear finalPosition slots back to their unique tempPosition slots.
       for (const item of movedToFinal) {
-        await ListModel.updateOne(
+        const res = await ListModel.updateOne(
           {
             _id: new mongoose.Types.ObjectId(item.id),
             boardId: boardObjectId,
@@ -848,11 +1029,16 @@ export class MongooseListRepository implements ListRepository {
           },
           { $set: { position: item.tempPosition } },
         ).exec();
+        if (res.matchedCount !== 1) {
+          throw buildReorderConflictError(
+            'Compensating rollback could not revert list from final position',
+          );
+        }
       }
 
       // Then restore every shifted item from tempPosition back to its original oldPosition.
       for (const item of shiftedToTemp) {
-        await ListModel.updateOne(
+        const res = await ListModel.updateOne(
           {
             _id: new mongoose.Types.ObjectId(item.id),
             boardId: boardObjectId,
@@ -860,6 +1046,11 @@ export class MongooseListRepository implements ListRepository {
           },
           { $set: { position: item.oldPosition } },
         ).exec();
+        if (res.matchedCount !== 1) {
+          throw buildReorderConflictError(
+            'Compensating rollback could not restore list to original position',
+          );
+        }
       }
     } catch (rollbackError) {
       this.logger.error(
