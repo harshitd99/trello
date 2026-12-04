@@ -1197,14 +1197,16 @@ PATCH  /api/v1/lists/:listId                    Update list name, archive status
 DELETE /api/v1/lists/:listId                    Delete list and compact remaining list positions (requires list:delete)
 ```
 
-## Planned: Cards
+## Cards
 
 ```text
-POST   /lists/:listId/cards
-GET    /cards/:cardId
-PATCH  /cards/:cardId
-DELETE /cards/:cardId
-PATCH  /cards/:cardId/move
+GET    /api/v1/boards/:boardId/cards            List board cards (paginated, filterable by listId, includeArchived, search, assigneeId, labelId; requires card:read)
+GET    /api/v1/lists/:listId/cards              List cards in a list ordered by position (supports ?includeArchived=true|false; requires list:read)
+POST   /api/v1/lists/:listId/cards              Create card on list with auto/explicit contiguous position (requires card:create)
+GET    /api/v1/cards/:cardId                    Get card details (requires card:read)
+PATCH  /api/v1/cards/:cardId                    Update card fields, assignees, or archive status (requires card:update; assigneeIds change also enforces card:assign)
+PATCH  /api/v1/cards/:cardId/move               Move card within a list or across same-board lists with two-phase concurrency/rollback guards (requires card:move)
+DELETE /api/v1/cards/:cardId                    Delete card and compact remaining list positions (requires card:delete)
 ```
 
 ## Planned: Comments
@@ -1392,10 +1394,16 @@ Run all workspace tests:
 pnpm test
 ```
 
-Run backend API tests (the current automated suite is designed to run without a live production database; request/service tests use in-memory repositories and Mongoose model behavior is tested separately):
+Run backend API tests (default `pnpm --filter @trello/api test` runs unit, policy, and Supertest integration tests using in-memory repositories and skips live MongoDB integration suites unless `RUN_LIVE_MONGO_TESTS=1` is set):
 
 ```bash
 pnpm --filter @trello/api test
+```
+
+Run the full suite including live MongoDB 8 integration, concurrency, index, and rollback suites (`mongo:8` running on `MONGO_TEST_URI`, defaulting to `mongodb://127.0.0.1:27017`):
+
+```bash
+RUN_LIVE_MONGO_TESTS=1 pnpm test
 ```
 
 Run shared validation and config tests:
@@ -1410,6 +1418,8 @@ Run frontend tests (Vitest + React Testing Library + jsdom, using mocked API/ada
 ```bash
 pnpm --filter @trello/web test
 ```
+
+> **Note on Browser E2E:** No automated Playwright or Cypress CI browser E2E runner exists yet. Browser E2E verification for Lists and Cards has been performed manually against a local Vite + Express + standalone MongoDB 8 stack; automated CI browser E2E remains pending in Phase 17.
 
 ---
 
@@ -1427,20 +1437,23 @@ Unit tests verify:
 
 ## Integration Tests
 
-The current API suite includes authentication and backend-foundation coverage. Request/service tests use in-memory repositories, so they verify application behavior without proving live MongoDB persistence. The following feature areas are the intended integration-test scope as their modules are implemented:
+Backend integration tests split into two explicit layers:
+
+* **In-memory Express/Supertest + Service tests** (`apps/api/tests/*.integration.test.ts` and `auth.test.ts`): run cleanly in CI without external infrastructure, verifying HTTP validation, error mapping, authorization checks, and service workflows against in-memory repositories.
+* **Live standalone MongoDB 8 integration tests** (`RUN_LIVE_MONGO_TESTS=1`, including `*.mongo.integration.test.ts`, `auth-security.mongo.test.ts`, `cross-phase.mongo.integration.test.ts`, and `card.model.test.ts`): verify real Mongoose unique indexes, TTL expiry, atomic updates, deterministic concurrency barriers, compensating rollback failure injection, and cross-phase deletion/revocation cascades against `mongo:8`.
+
+Covered feature areas:
 
 ```text
-Authentication
-Organizations
-Members
-Boards
-Lists
-Cards
-Comments
-Notifications
+Authentication       (in-memory + live MongoDB 8)
+Organizations        (in-memory + live MongoDB 8)
+Members              (in-memory + live MongoDB 8)
+Boards & Memberships (in-memory + live MongoDB 8)
+Lists                (in-memory + live MongoDB 8 + cross-phase + manual browser E2E)
+Cards                (in-memory + live MongoDB 8 + cross-phase + manual browser E2E)
+Comments             (planned Phase 11)
+Notifications        (planned Phase 13)
 ```
-
-Live database integration tests should be added for repository operations, indexes, TTL expiry, atomic refresh-token rotation, and concurrent refresh/reuse scenarios.
 
 ---
 
@@ -1723,13 +1736,13 @@ The implementation tracker is the **source of truth for project progress**.
 | Members                 | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Boards                  | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Lists                   | 🔵 Verified (backend + live MongoDB 8 + manual live browser E2E verified; automated CI E2E suite pending) |
-| Cards                   | ⬜ Not Started                              |
+| Cards                   | 🔵 Verified (backend + live MongoDB 8 + cross-phase + manual live browser E2E verified; card activity & CI E2E pending) |
 | Comments                | ⬜ Not Started                              |
 | Labels                  | ⬜ Not Started                              |
 | Notifications           | ⬜ Not Started                              |
 | Activity                | ⬜ Not Started                              |
 | Real-Time Collaboration | ⬜ Not Started                              |
-| Automated Testing       | 🟡 In Progress (baseline suite exists)      |
+| Automated Testing       | 🟡 In Progress (unit, RTL, Supertest, & live MongoDB 8 suites; CI browser E2E pending) |
 | Docker                  | 🟡 In Progress (deployment readiness not verified) |
 | Nginx                   | 🟡 In Progress (deployment readiness not verified) |
 | CI/CD                   | 🟡 In Progress (workflow readiness not verified) |
@@ -2120,35 +2133,37 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 10 — Cards
 
+> Status update: Phase 10 is **Implemented and Verified (`🔵`)** for core card workflows. Backend persistence (`CardModel`, `MongooseCardRepository` with two-phase `TEMP_POSITION_OFFSET` concurrency isolation, bounded retries, standalone MongoDB compensating rollback on cross-list and same-list moves, and list/board/organization/member cascades), Phase 5 `AuthorizationService` enforcement (`CARD_READ`, `CARD_CREATE`, `CARD_UPDATE`, `CARD_MOVE`, `CARD_DELETE`, plus `CARD_ASSIGN` on assignee edits), REST endpoints, frontend `features/cards/` workspace + modal editor integrated into `ListColumn`/`BoardListsCanvas`/`BoardPage`, automated Vitest/RTL/Supertest/live MongoDB 8 suites, and manual live browser-to-API-to-MongoDB E2E checks are verified. `Card activity` remains deferred to Phase 14, and automated CI browser E2E remains pending Phase 17.
+
 ## Backend
 
-* [ ] Card model
-* [ ] Create card
-* [ ] Get card
-* [ ] Update card
-* [ ] Delete card
-* [ ] Move card
-* [ ] Assign card
-* [ ] Card ordering
-* [ ] Card authorization
+* [x] Card model
+* [x] Create card
+* [x] Get card
+* [x] Update card
+* [x] Delete card
+* [x] Move card
+* [x] Assign card
+* [x] Card ordering
+* [x] Card authorization
 
 ## Frontend
 
-* [ ] Card component
-* [ ] Card creation
-* [ ] Card editor
-* [ ] Card modal
-* [ ] Card movement
-* [ ] Card assignment
+* [x] Card component
+* [x] Card creation
+* [x] Card editor
+* [x] Card modal
+* [x] Card movement
+* [x] Card assignment
 * [ ] Card activity
-* [ ] Permission-aware actions
+* [x] Permission-aware actions
 
 ## Tests
 
-* [ ] Card CRUD
-* [ ] Card movement
-* [ ] Card assignment
-* [ ] Card authorization
+* [x] Card CRUD
+* [x] Card movement
+* [x] Card assignment
+* [x] Card authorization
 
 ---
 
@@ -2582,6 +2597,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Boards CRUD, archive/search filtering, unique board-member index under concurrency, role/viewer guards, and cascade cleanup against live MongoDB 8 | 🔵 |
 | 2026-12-04 | Phase 9      | Implemented Lists vertical feature (Mongoose model/repo with two-phase reorder + standalone MongoDB compensating rollback, Phase 5 authz reuse, board/org deletion cascades, frontend `BoardListsCanvas` UI, and tests) | 🟢 |
 | 2026-12-04 | Verification | Verified Lists CRUD, two-phase reorder, standalone MongoDB rollback/concurrency guards, viewer/org-removal guards, and manual live browser-to-API-to-MongoDB E2E flow on updated `.lists-track` UI (no CI browser E2E runner yet) | 🔵 |
+| 2026-12-04 | Phase 10     | Implemented Cards vertical feature (`CardModel`, `MongooseCardRepository` with two-phase same-list/cross-list moves & rollback guards, `CardService`/routes reusing Phase 5 authz + list/board/org/member cascades, frontend `features/cards/` + `CardDetailModal`, RTL + integration suites) | 🟢 |
+| 2026-12-04 | Verification | Verified Cards CRUD, two-phase ordering, cross-list move rollback & barrier concurrency tests, cascades, viewer/assignee guards against live MongoDB 8, and manual live browser-to-API-to-MongoDB E2E flow (automated CI browser E2E pending) | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2589,7 +2606,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), backend organization members (Phase 7), backend boards & board members (Phase 8), and backend & frontend lists including live browser-to-API-to-MongoDB E2E flows (Phase 9) are verified against a live `mongo:8` instance. The next implementation stage is Phase 10 (Cards), alongside dedicated live browser-to-API/MongoDB acceptance checks for the Phases 4, 6, 7, and 8 full workflows.
+Backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), backend organization members (Phase 7), backend boards & board members (Phase 8), backend & frontend lists (Phase 9), and backend & frontend cards (Phase 10) are verified against automated test suites and live `mongo:8` integration runs (including manual live browser-to-API-to-MongoDB verification for Lists and Cards). The next implementation stage is Phase 11 (Comments), alongside automated CI browser E2E coverage in Phase 17.
 
 ```text
 Current Focus
@@ -2601,7 +2618,7 @@ Current Focus
 │   └── Implemented; dedicated live browser-to-API/MongoDB acceptance checks remain
 │
 ├── Phase 5 — Authorization
-│   └── Verified against live HTTP API + MongoDB 8 (Organizations, Members, Boards & Lists wired in Phases 6–9; Phases 10–11 pending)
+│   └── Verified against live HTTP API + MongoDB 8 (Phases 6–10 wired; Phase 11+ pending)
 │
 ├── Phase 6 — Organizations
 │   └── Backend + live MongoDB 8 verified; frontend implemented (dedicated live browser E2E pending)
@@ -2615,9 +2632,18 @@ Current Focus
 ├── Phase 9 — Lists
 │   └── Verified (backend + live MongoDB 8 + manual live browser E2E verified; automated CI browser E2E pending)
 │
-└── Phase 10 — Cards
+├── Phase 10 — Cards
+│   └── Verified (backend + live MongoDB 8 + cross-phase + manual live browser E2E verified; Card activity deferred to Phase 14; CI browser E2E pending)
+│
+└── Phase 11 — Comments
     └── Next planned implementation phase
 ```
+
+## Known Limitations & Operational Assumptions
+
+* **Standalone MongoDB Multi-Collection Cascades:** On standalone `mongo:8` without replica-set transactions, parent deletion (`OrganizationService.deleteOrganization`, `BoardService.deleteBoard`, `ListService.deleteList`) deletes/compacts the parent resource first and then runs child cascade cleanup inside `try/catch`, failing loudly (`500 INTERNAL_ERROR`) with structured logs if cleanup fails rather than ignoring orphaned child records. Recovering from a rare mid-cascade failure on standalone MongoDB requires operator reconciliation or replica-set transactions.
+* **List/Card Position Isolation (`TEMP_POSITION_OFFSET = 1_000_000`):** Two-phase reordering and moves reserve temporary positions at `1_000_000 + offset` and bound-retry when encountering temporary slots. This assumes fewer than `1_000_000` active/archived items in a single ordering scope (`boardId` for lists, `listId` for cards) and treats stranded failed-rollback temporary positions identically to transient in-flight moves until resolved.
+* **Manual vs Automated Browser E2E:** Browser E2E verification for Lists and Cards was conducted interactively against the live Express + Vite + `mongo:8` stack rather than a repeatable Playwright/Cypress CI suite (scheduled for Phase 17).
 
 Update this section whenever the active phase changes.
 
@@ -2647,10 +2673,11 @@ The security design covers the following controls. Current implementation status
 * Organization member management routes with Phase 5 role-hierarchy, ownership-protection, anti-self-modification, atomic concurrency guards, and immediate access revocation
 * Board and board-membership routes with dual org+board membership enforcement, organization-viewer mutation blocks, atomic concurrency guards, and org/member deletion cascades
 * List routes (`/api/v1/boards/:boardId/lists`, `/api/v1/lists/:listId`) reusing Phase 5 `AuthorizationService` (dual org+board membership checks, viewer mutation blocks, cross-board IDOR reorder rejection, two-phase position reorder concurrency guards, and board/org deletion cascades)
+* Card routes (`/api/v1/boards/:boardId/cards`, `/api/v1/lists/:listId/cards`, `/api/v1/cards/:cardId`, `/api/v1/cards/:cardId/move`) reusing Phase 5 `AuthorizationService` (dual org+board membership checks, viewer mutation blocks, `CARD_ASSIGN` enforcement, cross-board move/target-list IDOR guards, active-org-member assignee validation, two-phase move concurrency/rollback guards, and list/board/org/member cascades)
 
 **Planned, not yet implemented:**
 
-* Concrete card/comment/label route & MongoDB repository wiring (Phases 10–11)
+* Concrete comment/label route & MongoDB repository wiring (Phases 11–12)
 * Socket authentication and authorization
 * Full permission-aware frontend workflows across upcoming domain modules
 
