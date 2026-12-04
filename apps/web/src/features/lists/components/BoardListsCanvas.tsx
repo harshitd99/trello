@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
+import { CardDetailModal, useBoardCards, type Card } from '../../cards';
 import { useBoardLists } from '../hooks/useBoardLists';
 import type { BoardRole, OrganizationRole } from '../types';
 import { canMutateLists } from '../utils/validation';
@@ -9,14 +10,21 @@ import { ListColumn } from './ListColumn';
 
 export interface BoardListsCanvasProps {
   boardId: string;
+  organizationId?: string;
   boardRole: BoardRole;
   organizationRole?: OrganizationRole;
 }
 
-export function BoardListsCanvas({ boardId, boardRole, organizationRole }: BoardListsCanvasProps) {
+export function BoardListsCanvas({
+  boardId,
+  organizationId,
+  boardRole,
+  organizationRole,
+}: BoardListsCanvasProps) {
   const [includeArchived, setIncludeArchived] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [draggedListId, setDraggedListId] = useState<string | null>(null);
+  const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const {
@@ -35,15 +43,54 @@ export function BoardListsCanvas({ boardId, boardRole, organizationRole }: Board
     deletingListId,
   } = useBoardLists({ boardId, includeArchived });
 
+  const {
+    cards,
+    isLoading: isLoadingCards,
+    isError: isCardsError,
+    error: cardsError,
+    refetchCards,
+    createCard,
+    updateCard,
+    moveCard,
+    deleteCard,
+    creatingListId,
+    updatingCardId,
+    movingCardId,
+    deletingCardId,
+  } = useBoardCards({ boardId, includeArchived });
+
   useEffect(() => {
     setShowCreateForm(false);
     setDraggedListId(null);
+    setSelectedCard(null);
     setActionError(null);
   }, [boardId]);
 
   const canMutate = canMutateLists({ organizationRole, boardRole });
 
   const activeLists = useMemo(() => lists.filter((list) => !list.isArchived), [lists]);
+
+  const cardsByList = useMemo(() => {
+    const grouped = new Map<string, Card[]>();
+    for (const card of cards) {
+      const existing = grouped.get(card.listId);
+      if (existing) {
+        existing.push(card);
+      } else {
+        grouped.set(card.listId, [card]);
+      }
+    }
+    for (const group of grouped.values()) {
+      group.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+    }
+    return grouped;
+  }, [cards]);
+
+  const modalCard = useMemo(
+    () =>
+      selectedCard ? (cards.find((card) => card.id === selectedCard.id) ?? selectedCard) : null,
+    [cards, selectedCard],
+  );
 
   const handleReorderByIndices = async (fromIndex: number, toIndex: number): Promise<void> => {
     if (
@@ -129,6 +176,10 @@ export function BoardListsCanvas({ boardId, boardRole, organizationRole }: Board
 
       {actionError ? <Alert variant="error">{actionError}</Alert> : null}
 
+      {isCardsError ? (
+        <Alert variant="error">{cardsError?.message ?? 'Failed to load board cards.'}</Alert>
+      ) : null}
+
       {showCreateForm && canMutate ? (
         <div className="org-members__add-box">
           <CreateListForm
@@ -177,6 +228,9 @@ export function BoardListsCanvas({ boardId, boardRole, organizationRole }: Board
               <ListColumn
                 key={list.id}
                 list={list}
+                cards={cardsByList.get(list.id) ?? []}
+                isLoadingCards={isLoadingCards}
+                isCreatingCard={creatingListId === list.id}
                 activeIndex={activeIndex}
                 activeCount={activeLists.length}
                 canMutate={canMutate}
@@ -185,6 +239,8 @@ export function BoardListsCanvas({ boardId, boardRole, organizationRole }: Board
                 isReordering={isReordering}
                 onUpdateList={updateList}
                 onDeleteList={deleteList}
+                onCreateCard={createCard}
+                onOpenCard={(card) => setSelectedCard(card)}
                 onMoveLeft={() => void handleReorderByIndices(activeIndex, activeIndex - 1)}
                 onMoveRight={() => void handleReorderByIndices(activeIndex, activeIndex + 1)}
                 onDragStartList={setDraggedListId}
@@ -194,6 +250,24 @@ export function BoardListsCanvas({ boardId, boardRole, organizationRole }: Board
           })}
         </div>
       )}
+
+      {modalCard ? (
+        <CardDetailModal
+          card={modalCard}
+          lists={activeLists.length > 0 ? activeLists : lists}
+          cardsByList={cardsByList}
+          organizationId={organizationId}
+          canMutate={canMutate}
+          isUpdating={updatingCardId === modalCard.id}
+          isMoving={movingCardId === modalCard.id}
+          isDeleting={deletingCardId === modalCard.id}
+          onUpdateCard={updateCard}
+          onMoveCard={moveCard}
+          onDeleteCard={deleteCard}
+          onRefetchBoardCards={refetchCards}
+          onClose={() => setSelectedCard(null)}
+        />
+      ) : null}
     </section>
   );
 }

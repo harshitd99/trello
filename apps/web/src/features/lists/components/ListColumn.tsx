@@ -1,11 +1,15 @@
 import { useEffect, useState, type DragEvent, type FormEvent } from 'react';
-import { Alert, Button, Input } from '../../../components';
+import { Alert, Button, Input, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
+import { CardItem, CreateCardForm, type Card, type CreateCardInput } from '../../cards';
 import type { DeleteListPayload, List, UpdateListInput } from '../types';
 import { validateUpdateListNameForm } from '../utils/validation';
 
 export interface ListColumnProps {
   list: List;
+  cards?: readonly Card[];
+  isLoadingCards?: boolean;
+  isCreatingCard?: boolean;
   activeIndex: number;
   activeCount: number;
   canMutate: boolean;
@@ -14,6 +18,8 @@ export interface ListColumnProps {
   isReordering: boolean;
   onUpdateList: (listId: string, input: UpdateListInput) => Promise<List>;
   onDeleteList: (listId: string) => Promise<DeleteListPayload>;
+  onCreateCard?: (listId: string, input: CreateCardInput) => Promise<Card>;
+  onOpenCard?: (card: Card) => void;
   onMoveLeft?: () => void;
   onMoveRight?: () => void;
   onDragStartList?: (listId: string) => void;
@@ -22,6 +28,9 @@ export interface ListColumnProps {
 
 export function ListColumn({
   list,
+  cards = [],
+  isLoadingCards = false,
+  isCreatingCard = false,
   activeIndex,
   activeCount,
   canMutate,
@@ -30,6 +39,8 @@ export function ListColumn({
   isReordering,
   onUpdateList,
   onDeleteList,
+  onCreateCard,
+  onOpenCard,
   onMoveLeft,
   onMoveRight,
   onDragStartList,
@@ -39,6 +50,7 @@ export function ListColumn({
   const [draftName, setDraftName] = useState(list.name);
   const [nameError, setNameError] = useState<string | undefined>(undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [showAddCard, setShowAddCard] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -50,6 +62,7 @@ export function ListColumn({
   useEffect(() => {
     setIsEditing(false);
     setConfirmDelete(false);
+    setShowAddCard(false);
     setActionError(null);
   }, [list.id]);
 
@@ -195,7 +208,46 @@ export function ListColumn({
       {actionError ? <Alert variant="error">{actionError}</Alert> : null}
 
       <div className="list-column__body">
-        <p className="list-column__placeholder">Cards will be added in Phase 10.</p>
+        {isLoadingCards && cards.length === 0 ? (
+          <div className="org-list__status" role="status">
+            <Spinner size="sm" label="Loading cards" />
+            <span>Loading cards...</span>
+          </div>
+        ) : cards.length === 0 ? (
+          <p className="list-column__placeholder">No cards in this list.</p>
+        ) : (
+          <div className="card-list" role="list" aria-label={`Cards in ${list.name}`}>
+            {cards.map((card) => (
+              <div key={card.id} role="listitem">
+                <CardItem card={card} onOpen={(selected) => onOpenCard?.(selected)} />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {canMutate && !list.isArchived && onCreateCard ? (
+          showAddCard ? (
+            <div className="card-create-box">
+              <CreateCardForm
+                listId={list.id}
+                isSubmitting={isCreatingCard}
+                onCreateCard={onCreateCard}
+                onCreated={() => setShowAddCard(false)}
+                onCancel={() => setShowAddCard(false)}
+              />
+            </div>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="list-column__add-card"
+              disabled={busy}
+              onClick={() => setShowAddCard(true)}
+            >
+              + Add card
+            </Button>
+          )
+        ) : null}
       </div>
 
       {canMutate ? (

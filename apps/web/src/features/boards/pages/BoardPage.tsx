@@ -99,6 +99,7 @@ export function BoardPage() {
         {activeTab === 'overview' ? (
           <BoardListsCanvas
             boardId={board.id}
+            organizationId={board.organizationId}
             boardRole={board.role}
             organizationRole={parentOrg?.role}
           />

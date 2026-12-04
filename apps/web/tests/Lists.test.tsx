@@ -9,6 +9,7 @@ import { AppRoutes } from '../src/app/router/AppRouter';
 import { AuthProvider } from '../src/features/auth';
 import * as authApi from '../src/features/auth/api/authApi';
 import * as boardsApi from '../src/features/boards/api/boardsApi';
+import * as cardsApi from '../src/features/cards/api/cardsApi';
 import * as listsApi from '../src/features/lists/api/listsApi';
 import * as organizationsApi from '../src/features/organizations/api/organizationsApi';
 import { tokenStore } from '../src/services/tokenStore';
@@ -144,6 +145,7 @@ describe('BoardListsCanvas UI, CRUD, ordering, error handling, and permission ga
     vi.spyOn(boardsApi, 'listBoardsRequest').mockResolvedValue(
       makePaginated([BOARD_MEMBER, BOARD_VIEWER]),
     );
+    vi.spyOn(cardsApi, 'listBoardCardsRequest').mockResolvedValue(makePaginated([]));
   });
 
   it('handles error + retry, empty state, validation, and create/edit/archive/reorder/delete workflows', async () => {
