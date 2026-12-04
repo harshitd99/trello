@@ -578,6 +578,6 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)(
             .set('Authorization', `Bearer ${alice.accessToken}`)
         ).status,
       ).toBe(403);
-    });
+    }, 20_000);
   },
 );

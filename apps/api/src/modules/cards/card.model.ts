@@ -1,5 +1,5 @@
 import mongoose, { Schema, type HydratedDocument, type Model, type Types } from 'mongoose';
-import type { Card, CardDetailDto, UserSummary } from '@trello/types';
+import type { Card, CardDetailDto, Label, UserSummary } from '@trello/types';
 import { AppError } from '../../utils/errors.js';
 import { isMongoDuplicateKeyError } from '../users/user.model.js';
 
@@ -188,11 +188,12 @@ export function toCardDetailDto(
   card: Card,
   assignees: UserSummary[],
   commentCount = 0,
+  labels: Label[] = [],
 ): CardDetailDto {
   return {
     ...card,
     assignees,
-    labels: [],
+    labels,
     commentCount,
   };
 }

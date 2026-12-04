@@ -24,6 +24,7 @@ import {
   type BoardMembershipRepository,
   type BoardRepository,
 } from '../boards/index.js';
+import type { LabelRepository } from '../labels/label.repository.js';
 import { MongooseListRepository, type ListRepository } from '../lists/index.js';
 import {
   MongooseOrganizationMembershipRepository,
@@ -38,12 +39,15 @@ import { CardService } from './card.service.js';
 export interface CardModuleOptions {
   cardRepository?: CardRepository;
   listRepository?: ListRepository;
+  labelRepository?: Pick<LabelRepository, 'findByIds'>;
   boardRepository?: BoardRepository;
   boardMembershipRepository?: BoardMembershipRepository;
   organizationRepository?: OrganizationRepository;
   organizationMembershipRepository?: OrganizationMembershipRepository;
   authorizationService?: AuthorizationService;
   cardService?: CardService;
+  onCardMoved?: (cardId: string, targetListId: string) => Promise<unknown>;
+  onCardDeleted?: (cardId: string) => Promise<unknown>;
 }
 
 export interface CreateCardRouterOptions extends CardModuleOptions {
@@ -102,8 +106,11 @@ export function createCardModule(options: CreateCardRouterOptions): CardRouterBu
     new CardService({
       cardRepository,
       listRepository,
+      labelRepository: options.labelRepository,
       authorizationService,
       logger: options.logger,
+      onCardMoved: options.onCardMoved,
+      onCardDeleted: options.onCardDeleted,
     });
 
   const controller = new CardController(cardService);

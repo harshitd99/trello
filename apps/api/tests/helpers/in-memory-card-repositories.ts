@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import type { Card, CardDetailDto, PaginatedResult, UserSummary } from '@trello/types';
+import type { Card, CardDetailDto, Label, PaginatedResult, UserSummary } from '@trello/types';
 import type { ListCardsQuery } from '@trello/validation';
 import type {
   CardRepository,
@@ -11,6 +11,8 @@ import type {
   UpdateCardRecordInput,
   UpdateCardRecordResult,
 } from '../../src/modules/cards/index.js';
+import type { CommentRepository } from '../../src/modules/comments/index.js';
+import type { LabelRepository } from '../../src/modules/labels/index.js';
 import { AppError, buildPaginationMeta } from '../../src/utils/index.js';
 import type { InMemoryUserRepository } from './in-memory-auth-repositories.js';
 import type { InMemoryListStore } from './in-memory-list-repositories.js';
@@ -22,16 +24,30 @@ function newId(): string {
 export interface InMemoryCardStoreOptions {
   listStore: InMemoryListStore;
   userStore?: InMemoryUserRepository;
+  labelStore?: Pick<LabelRepository, 'findByIds'>;
+  commentStore?: Pick<CommentRepository, 'countByCardId'>;
 }
 
 export class InMemoryCardStore implements CardRepository {
   private readonly items = new Map<string, Card>();
   private readonly listStore: InMemoryListStore;
   private readonly userStore?: InMemoryUserRepository;
+  private labelStore?: Pick<LabelRepository, 'findByIds'>;
+  private commentStore?: Pick<CommentRepository, 'countByCardId'>;
 
   constructor(options: InMemoryCardStoreOptions) {
     this.listStore = options.listStore;
     this.userStore = options.userStore;
+    this.labelStore = options.labelStore;
+    this.commentStore = options.commentStore;
+  }
+
+  attachStores(deps: {
+    labelStore?: Pick<LabelRepository, 'findByIds'>;
+    commentStore?: Pick<CommentRepository, 'countByCardId'>;
+  }): void {
+    this.labelStore = deps.labelStore ?? this.labelStore;
+    this.commentStore = deps.commentStore ?? this.commentStore;
   }
 
   async findById(cardId: string): Promise<Card | null> {
@@ -62,11 +78,16 @@ export class InMemoryCardStore implements CardRepository {
       }
     }
 
+    const labels: Label[] = this.labelStore ? await this.labelStore.findByIds(card.labelIds) : [];
+    const commentCount = this.commentStore?.countByCardId
+      ? await this.commentStore.countByCardId(card.id)
+      : 0;
+
     return {
       ...card,
       assignees,
-      labels: [],
-      commentCount: 0,
+      labels,
+      commentCount,
     };
   }
 
@@ -357,6 +378,54 @@ export class InMemoryCardStore implements CardRepository {
         this.items.set(id, {
           ...item,
           assigneeIds: item.assigneeIds.filter((assigneeId) => assigneeId !== userId),
+        });
+        updated += 1;
+      }
+    }
+    return updated;
+  }
+
+  async addLabelToCard(cardId: string, labelId: string): Promise<Card | null> {
+    const existing = this.items.get(cardId);
+    if (!existing) {
+      return null;
+    }
+
+    const labelIds = existing.labelIds.includes(labelId)
+      ? [...existing.labelIds]
+      : [...existing.labelIds, labelId];
+
+    const updated: Card = {
+      ...existing,
+      labelIds,
+      updatedAt: new Date().toISOString(),
+    };
+    this.items.set(cardId, updated);
+    return { ...updated, assigneeIds: [...updated.assigneeIds], labelIds: [...updated.labelIds] };
+  }
+
+  async removeLabelFromCard(cardId: string, labelId: string): Promise<Card | null> {
+    const existing = this.items.get(cardId);
+    if (!existing) {
+      return null;
+    }
+
+    const updated: Card = {
+      ...existing,
+      labelIds: existing.labelIds.filter((id) => id !== labelId),
+      updatedAt: new Date().toISOString(),
+    };
+    this.items.set(cardId, updated);
+    return { ...updated, assigneeIds: [...updated.assigneeIds], labelIds: [...updated.labelIds] };
+  }
+
+  async removeLabelFromCards(boardId: string, labelId: string): Promise<number> {
+    let updated = 0;
+    for (const [id, item] of this.items.entries()) {
+      if (item.boardId === boardId && item.labelIds.includes(labelId)) {
+        this.items.set(id, {
+          ...item,
+          labelIds: item.labelIds.filter((currentId) => currentId !== labelId),
         });
         updated += 1;
       }

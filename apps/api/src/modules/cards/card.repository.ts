@@ -1,6 +1,6 @@
 import mongoose, { type ClientSession } from 'mongoose';
 import type { Logger } from 'pino';
-import type { Card, CardDetailDto, PaginatedResult, UserSummary } from '@trello/types';
+import type { Card, CardDetailDto, Label, PaginatedResult, UserSummary } from '@trello/types';
 import type { ListCardsQuery } from '@trello/validation';
 import type { CardLookupRepository } from '../../authorization/types.js';
 import { createSilentLogger } from '../../config/logger.js';
@@ -10,6 +10,8 @@ import {
   type TransactionSessionClient,
 } from '../../database/index.js';
 import { AppError, buildPaginationMeta } from '../../utils/index.js';
+import { CommentModel } from '../comments/comment.model.js';
+import { LabelModel, toPublicLabel, type LabelLeanDocument } from '../labels/label.model.js';
 import { ListModel, type ListLeanDocument } from '../lists/list.model.js';
 import { UserModel, type UserLeanDocument } from '../users/user.model.js';
 import {
@@ -105,6 +107,9 @@ export interface CardRepository extends CardLookupRepository {
   deleteByBoardId?(boardId: string): Promise<number>;
   deleteByOrganizationId?(organizationId: string): Promise<number>;
   removeAssigneeByOrganization?(organizationId: string, userId: string): Promise<number>;
+  addLabelToCard(cardId: string, labelId: string): Promise<Card | null>;
+  removeLabelFromCard(cardId: string, labelId: string): Promise<Card | null>;
+  removeLabelFromCards?(boardId: string, labelId: string): Promise<number>;
 }
 
 export interface MongooseCardRepositoryOptions {
@@ -177,8 +182,12 @@ export class MongooseCardRepository implements CardRepository {
     }
 
     const card = toPublicCard(doc);
-    const assignees = await this.loadAssignees(card.assigneeIds);
-    return toCardDetailDto(card, assignees, 0);
+    const [assignees, labels, commentCount] = await Promise.all([
+      this.loadAssignees(card.assigneeIds),
+      this.loadLabels(card.labelIds),
+      CommentModel.countDocuments({ cardId: doc._id }).exec(),
+    ]);
+    return toCardDetailDto(card, assignees, commentCount, labels);
   }
 
   async listByBoard(
@@ -1394,6 +1403,82 @@ export class MongooseCardRepository implements CardRepository {
       },
     ).exec();
     return result.modifiedCount ?? 0;
+  }
+
+  async addLabelToCard(cardId: string, labelId: string): Promise<Card | null> {
+    if (!mongoose.isValidObjectId(cardId) || !mongoose.isValidObjectId(labelId)) {
+      return null;
+    }
+
+    const updated = await CardModel.findByIdAndUpdate(
+      cardId,
+      { $addToSet: { labelIds: new mongoose.Types.ObjectId(labelId) } },
+      { new: true },
+    )
+      .lean<CardLeanDocument>()
+      .exec();
+
+    return updated ? toPublicCard(updated) : null;
+  }
+
+  async removeLabelFromCard(cardId: string, labelId: string): Promise<Card | null> {
+    if (!mongoose.isValidObjectId(cardId) || !mongoose.isValidObjectId(labelId)) {
+      return null;
+    }
+
+    const updated = await CardModel.findByIdAndUpdate(
+      cardId,
+      { $pull: { labelIds: new mongoose.Types.ObjectId(labelId) } },
+      { new: true },
+    )
+      .lean<CardLeanDocument>()
+      .exec();
+
+    return updated ? toPublicCard(updated) : null;
+  }
+
+  async removeLabelFromCards(boardId: string, labelId: string): Promise<number> {
+    if (!mongoose.isValidObjectId(boardId) || !mongoose.isValidObjectId(labelId)) {
+      return 0;
+    }
+
+    const labelObjectId = new mongoose.Types.ObjectId(labelId);
+    const result = await CardModel.updateMany(
+      {
+        boardId: new mongoose.Types.ObjectId(boardId),
+        labelIds: labelObjectId,
+      },
+      { $pull: { labelIds: labelObjectId } },
+    ).exec();
+
+    return result.modifiedCount ?? 0;
+  }
+
+  private async loadLabels(labelIds: readonly string[]): Promise<Label[]> {
+    if (labelIds.length === 0) {
+      return [];
+    }
+
+    const validIds = labelIds.filter((id) => mongoose.isValidObjectId(id));
+    if (validIds.length === 0) {
+      return [];
+    }
+
+    const labels = await LabelModel.find({
+      _id: { $in: validIds.map((id) => new mongoose.Types.ObjectId(id)) },
+    })
+      .lean<LabelLeanDocument[]>()
+      .exec();
+
+    const byId = new Map<string, Label>();
+    for (const label of labels) {
+      const publicLabel = toPublicLabel(label);
+      byId.set(publicLabel.id, publicLabel);
+    }
+
+    return labelIds
+      .map((id) => byId.get(id))
+      .filter((label): label is Label => label !== undefined);
   }
 
   private async loadAssignees(assigneeIds: readonly string[]): Promise<UserSummary[]> {

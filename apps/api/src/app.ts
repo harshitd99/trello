@@ -15,6 +15,8 @@ import {
 import type { AuthModuleOptions } from './modules/auth/index.js';
 import type { BoardModuleOptions } from './modules/boards/index.js';
 import type { CardModuleOptions } from './modules/cards/index.js';
+import type { CommentModuleOptions } from './modules/comments/index.js';
+import type { LabelModuleOptions } from './modules/labels/index.js';
 import type { ListModuleOptions } from './modules/lists/index.js';
 import type { MemberModuleOptions } from './modules/members/index.js';
 import type { OrganizationModuleOptions } from './modules/organizations/index.js';
@@ -32,6 +34,8 @@ export interface CreateAppOptions {
   boards?: BoardModuleOptions;
   lists?: ListModuleOptions;
   cards?: CardModuleOptions;
+  comments?: CommentModuleOptions;
+  labels?: LabelModuleOptions;
   authorizationService?: AuthorizationService;
   trustProxy?: boolean | number | string;
 }
@@ -66,6 +70,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
     boards: options.boards,
     lists: options.lists,
     cards: options.cards,
+    comments: options.comments,
+    labels: options.labels,
     authorizationService: options.authorizationService,
   });
 

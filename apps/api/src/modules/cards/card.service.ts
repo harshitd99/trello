@@ -17,14 +17,18 @@ import {
 } from '../../authorization/index.js';
 import { createSilentLogger } from '../../config/logger.js';
 import { AppError } from '../../utils/errors.js';
+import type { LabelRepository } from '../labels/label.repository.js';
 import type { ListRepository } from '../lists/list.repository.js';
 import type { CardRepository } from './card.repository.js';
 
 export interface CardServiceDependencies {
   cardRepository: CardRepository;
   listRepository?: ListRepository;
+  labelRepository?: Pick<LabelRepository, 'findByIds'>;
   authorizationService: AuthorizationService;
   logger?: Logger;
+  onCardMoved?: (cardId: string, targetListId: string) => Promise<unknown>;
+  onCardDeleted?: (cardId: string) => Promise<unknown>;
 }
 
 export interface DeleteCardResult {
@@ -42,14 +46,20 @@ export interface DeleteCardResult {
 export class CardService {
   private readonly cardRepository: CardRepository;
   private readonly listRepository?: ListRepository;
+  private readonly labelRepository?: Pick<LabelRepository, 'findByIds'>;
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
+  private readonly onCardMoved?: (cardId: string, targetListId: string) => Promise<unknown>;
+  private readonly onCardDeleted?: (cardId: string) => Promise<unknown>;
 
   constructor(deps: CardServiceDependencies) {
     this.cardRepository = deps.cardRepository;
     this.listRepository = deps.listRepository;
+    this.labelRepository = deps.labelRepository;
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
+    this.onCardMoved = deps.onCardMoved;
+    this.onCardDeleted = deps.onCardDeleted;
   }
 
   async listBoardCards(
@@ -119,6 +129,8 @@ export class CardService {
       authContext,
     );
 
+    await this.assertLabelsBelongToBoard(context.actor.id, context.list!.boardId, input.labelIds);
+
     const created = await this.cardRepository.createCard({
       listId: context.list!.id,
       title: input.title,
@@ -159,6 +171,8 @@ export class CardService {
       authContext,
       { assigneeIds: input.assigneeIds },
     );
+
+    await this.assertLabelsBelongToBoard(context.actor.id, context.boardId!, input.labelIds);
 
     const updated = await this.cardRepository.updateCard(cardId, {
       title: input.title,
@@ -211,6 +225,24 @@ export class CardService {
       throw AppError.notFound('Card not found');
     }
 
+    if (this.onCardMoved) {
+      try {
+        await this.onCardMoved(moved.card.id, moved.card.listId);
+      } catch (cleanupError) {
+        this.logger.error(
+          {
+            err: cleanupError,
+            cardId: moved.card.id,
+            targetListId: moved.card.listId,
+            boardId: moved.card.boardId,
+            organizationId: moved.card.organizationId,
+          },
+          'Post-move card comment synchronization failed',
+        );
+        throw AppError.internal('Failed to complete card move cleanly', cleanupError);
+      }
+    }
+
     this.logger.info(
       {
         cardId: moved.card.id,
@@ -244,6 +276,24 @@ export class CardService {
       throw AppError.notFound('Card not found');
     }
 
+    if (this.onCardDeleted) {
+      try {
+        await this.onCardDeleted(cardId);
+      } catch (cleanupError) {
+        this.logger.error(
+          {
+            err: cleanupError,
+            cardId,
+            listId: deleted.card.listId,
+            boardId: deleted.card.boardId,
+            organizationId: deleted.card.organizationId,
+          },
+          'Card deletion cascade cleanup failed after card removal',
+        );
+        throw AppError.internal('Failed to complete card deletion cleanly', cleanupError);
+      }
+    }
+
     this.logger.info(
       {
         cardId: deleted.card.id,
@@ -264,6 +314,33 @@ export class CardService {
       boardId: deleted.card.boardId,
       organizationId: deleted.card.organizationId,
     };
+  }
+
+  private async assertLabelsBelongToBoard(
+    actorId: string,
+    boardId: string,
+    labelIds?: readonly string[],
+  ): Promise<void> {
+    if (!labelIds || labelIds.length === 0 || !this.labelRepository) {
+      return;
+    }
+
+    const uniqueIds = Array.from(new Set(labelIds));
+    const labels = await this.labelRepository.findByIds(uniqueIds);
+    const allValidOnBoard =
+      labels.length === uniqueIds.length && labels.every((label) => label.boardId === boardId);
+
+    if (!allValidOnBoard) {
+      this.logger.warn(
+        {
+          actorId,
+          boardId,
+          requestedLabelIds: uniqueIds,
+        },
+        'Authorization denied: cross-board or invalid labelIds supplied on card',
+      );
+      throw AppError.forbidden('Forbidden');
+    }
   }
 
   private async resolveBoardContext(
