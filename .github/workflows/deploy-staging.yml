@@ -25,14 +25,15 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: Validate Image Tag Input
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
-          TAG="${{ inputs.image_tag }}"
-          if [ -z "$TAG" ] || [ "$TAG" = "latest" ]; then
+          if [ -z "$IMAGE_TAG" ] || [ "$IMAGE_TAG" = "latest" ]; then
             echo "An explicit immutable image tag (not empty or 'latest') is required." >&2
             exit 1
           fi
-          if ! echo "$TAG" | grep -Eq '^[a-zA-Z0-9._-]+$'; then
-            echo "Invalid image_tag characters: $TAG" >&2
+          if ! printf '%s' "$IMAGE_TAG" | grep -Eq '^[a-zA-Z0-9._-]+$'; then
+            echo "Invalid image_tag characters." >&2
             exit 1
           fi
 
