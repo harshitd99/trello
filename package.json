@@ -1,14 +1,23 @@
 {
-
   "name": "trello",
-  "private": true,
   "version": "1.0.0",
-  "packageManager": "pnpm@latest",
+  "private": true,
+  "packageManager": "pnpm@10.15.0",
   "scripts": {
-    "dev": "pnpm --parallel --filter frontend --filter backend dev",
-    "build": "pnpm --recursive build",
-    "test": "pnpm --recursive test",
-    "lint": "pnpm --recursive lint",
-    "typecheck": "pnpm --recursive typecheck"
+    "dev": "pnpm --parallel --filter @trello/api --filter @trello/web dev",
+    "build": "pnpm -r build",
+    "start": "pnpm --filter @trello/api start",
+    "test": "pnpm -r test",
+    "test:watch": "pnpm -r test:watch",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.34.0",
+    "eslint": "^9.34.0",
+    "prettier": "^3.6.2",
+    "typescript-eslint": "^8.42.0"
   }
 }

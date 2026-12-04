@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'production/**'
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Format Check
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test
+        run: pnpm test
+
+  mongo-integration:
+    runs-on: ubuntu-latest
+
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Workspace Packages
+        run: pnpm build
+
+      - name: Wait for MongoDB 8
+        run: |
+          for i in $(seq 1 30); do
+            if node -e "const net = require('node:net'); const s = net.connect(27017, '127.0.0.1', () => { s.end(); process.exit(0); }); s.on('error', () => process.exit(1));"; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MongoDB did not become ready in time" >&2
+          exit 1
+
+      - name: Live MongoDB 8 Integration Tests
+        env:
+          RUN_LIVE_MONGO_TESTS: '1'
+          MONGODB_URI: mongodb://127.0.0.1:27017/trello
+        run: pnpm --filter @trello/api test
