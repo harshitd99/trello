@@ -1,0 +1,1 @@
+{"version":3,"file":"QueryProvider.d.ts","sourceRoot":"","sources":["../../../../src/app/providers/QueryProvider.tsx"],"names":[],"mappings":"AACA,OAAO,EAAY,KAAK,SAAS,EAAE,MAAM,OAAO,CAAC;AAGjD,MAAM,WAAW,kBAAkB;IACjC,QAAQ,EAAE,SAAS,CAAC;CACrB;AAED,wBAAgB,aAAa,CAAC,EAAE,QAAQ,EAAE,EAAE,kBAAkB,+BAI7D"}
