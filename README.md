@@ -1673,31 +1673,56 @@ Plain HTTP is **for local development only** (`infrastructure/nginx/nginx.conf`)
 
 # CI/CD
 
-GitHub Actions is the planned CI/CD platform. The workflow outline below describes the target pipeline; only workflows that actually exist under `.github/workflows/` should be considered active. Implementation is tracked in Phase 20.
-
-```text
-Git Push
-    │
-    ▼
-GitHub Actions
-    │
-    ├── Install Dependencies
-    ├── Type Check
-    ├── Lint
-    ├── Test
-    ├── Build
-    ├── Docker Build
-    └── Deploy
-```
-
-Workflow files:
+GitHub Actions automates validation, image publishing, and staging deployment across three dedicated workflows (with all third-party actions pinned to immutable 40-character commit SHAs):
 
 ```text
 .github/workflows/
-├── test.yml
-├── lint.yml
-└── deploy.yml
+├── ci.yml              # PR & push validation (quality, live mongo:8, infra, Docker build & smoke)
+├── publish-images.yml  # GHCR publishing on main & v*.*.* tags (SHA + branch/semver tags)
+└── deploy-staging.yml  # Manual environment-gated staging deployment + automatic rollback
 ```
+
+### 1. Continuous Integration (`.github/workflows/ci.yml`)
+
+* **`quality`**: `pnpm format:check`, `pnpm lint`, `pnpm build`, `pnpm typecheck`, and `pnpm test`.
+* **`mongo-integration`**: Boots `mongo:8` service and runs `RUN_LIVE_MONGO_TESTS=1 pnpm --filter @trello/api test`.
+* **`infra-validate`**: Validates `docker-compose.yml`, `docker-compose.prod.yml` (against `.env.production.example`), and `nginx -t` across `web.nginx.conf`, `nginx.conf`, and `nginx.prod.conf` (using ephemeral self-signed certs).
+* **`docker-smoke`** (`needs: [quality, infra-validate]`): Builds `api.Dockerfile` and `web.Dockerfile` with Buildx GHA caching, verifies non-root `node` UID and native `bcrypt` inside the `api` image, checks standalone `web` `/healthz`, boots `docker-compose.prod.yml` with TLS certs, and executes `scripts/smoke-container.mjs` (frontend, `/api/v1/health/ready`, signup/signin/refresh cookie rotation, org/board creation, and Socket.IO handshake over WSS).
+
+### 2. Docker Image Publishing (`.github/workflows/publish-images.yml`)
+
+* Runs **only** on `push` to `main`, `v*.*.*` tags, or `workflow_dispatch` (never on pull requests).
+* Uses least-privilege permissions (`contents: read`, `packages: write`) and `GITHUB_TOKEN` to push `ghcr.io/<owner>/trello-api` and `ghcr.io/<owner>/trello-web`.
+* Tags images with immutable `sha-<short>` tags alongside branch and semver tags; no runtime secrets are baked into layers.
+
+### 3. Staging & Production Deployment
+
+* **Staging (`.github/workflows/deploy-staging.yml`)**: Triggered via `workflow_dispatch` with an explicit immutable `image_tag` (rejecting empty or `latest`), protected by GitHub's `staging` environment (`STAGING_HOST`, `STAGING_USER`, `STAGING_SSH_KEY`, `STAGING_DEPLOY_PATH`, `STAGING_PUBLIC_URL`, optional `GHCR_READ_TOKEN`). Executes `scripts/deploy-staging.sh`, records previous tags in `.env.staging.images`, pulls & starts updated `api`/`web` images, verifies `/api/v1/health/ready`, and automatically rolls back to the previous image tags on health failure.
+* **Production Promotion**: Promote only an immutable `sha-<short>` or semver tag already verified in CI and staging:
+  1. Take a verified MongoDB backup before any migration or destructive change.
+  2. On the production host (with `.env.production` and valid TLS certs under `NGINX_CERTS_DIR`), record current `API_IMAGE` / `WEB_IMAGE`, pull the target tag (`docker compose -f docker-compose.prod.yml --env-file .env.production pull api web`), and roll out with `up -d --no-build --remove-orphans --wait`.
+  3. Verify `https://<domain>/api/v1/health/ready` returns `{"database":"up"}` and test login + Socket.IO connectivity.
+  4. **Rollback**: Re-export the previous `API_IMAGE` / `WEB_IMAGE` tags and run `docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build --remove-orphans --wait` (never run `down -v`).
+
+### 4. MongoDB Backup & Recovery
+
+* **Persistent Volumes**: Development uses `mongo_data`; production Compose uses `mongo_prod_data`. Never run `docker compose down -v` in staging/production.
+* **Logical Backup (`mongodump`)**:
+  ```bash
+  docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mongo \
+    mongodump --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" \
+    --authenticationDatabase admin --db "${MONGO_DB:-trello}" --archive --gzip \
+    > "backup-trello-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
+  ```
+  Store encrypted backups off-host (e.g., object storage with lifecycle retention). When running a production replica set or Atlas, also enable oplog/continuous snapshots (`--oplog` for point-in-time consistency).
+* **Restore Procedure (`mongorestore`)**:
+  Test restores on an isolated scratch database/volume first. Before restoring into production, verify the backup archive, stop writes (or scale `api` to `0` briefly), and restore:
+  ```bash
+  cat backup-trello-TIMESTAMP.archive.gz | docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mongo \
+    mongorestore --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" \
+    --authenticationDatabase admin --nsInclude="${MONGO_DB:-trello}.*" --drop --archive --gzip
+  ```
+* **Pre-Migration / Destructive Ops**: Always take and verify a fresh backup before running schema migrations, index drops, or bulk cleanup scripts.
 
 ---
 
@@ -1796,8 +1821,8 @@ The implementation tracker is the **source of truth for project progress**.
 | Automated Testing       | 🔵 Verified (unit, RTL, Supertest, Socket.IO, & live `mongo:8` CI workflow verified; interactive browser E2E verified) |
 | Docker                  | 🔵 Phase 18 verified (multi-stage builds, non-root execution, `bcrypt` in-image runtime, Compose stack, and DB restart persistence verified) |
 | Nginx                   | 🔵 Phase 19 verified (HTTP dev & TLS HTTPS prod configs, `nginx -t`, `Secure` cookies, HSTS, two-user WSS, & proxy trust verified) |
-| CI/CD                   | 🟡 In Progress (workflow readiness not verified) |
-| Production Deployment   | ⬜ Not Started                              |
+| CI/CD                   | 🟢 Phase 20 implemented (CI quality/MongoDB/Docker/Nginx workflows, GHCR publishing, staging deploy, & backup docs) |
+| Production Deployment   | 🟡 Readiness & runbooks documented; live staging/production host provisioning external to repo |
 
 ---
 
@@ -2504,29 +2529,29 @@ The implementation tracker is the **source of truth for project progress**.
 
 ## Continuous Integration
 
-* [ ] GitHub Actions setup
-* [ ] Dependency installation
-* [ ] Type checking
-* [ ] Linting
-* [ ] Formatting check
-* [ ] Unit tests
-* [ ] Integration tests
-* [ ] Build verification
+* [x] GitHub Actions setup (`.github/workflows/ci.yml` with pinned SHA actions & `concurrency`)
+* [x] Dependency installation (`pnpm install --frozen-lockfile`)
+* [x] Type checking (`pnpm typecheck`)
+* [x] Linting (`pnpm lint`)
+* [x] Formatting check (`pnpm format:check`)
+* [x] Unit tests (`pnpm test`)
+* [x] Integration tests (`mongo:8` service + `RUN_LIVE_MONGO_TESTS=1`)
+* [x] Build verification (`pnpm build`)
 
 ## Docker
 
-* [ ] Backend image build
-* [ ] Frontend image build
-* [ ] Image validation
-* [ ] Container registry
+* [x] Backend image build (`infrastructure/docker/api.Dockerfile` in `docker-smoke`)
+* [x] Frontend image build (`infrastructure/docker/web.Dockerfile` in `docker-smoke`)
+* [x] Image validation (`nginx -t`, `docker compose config`, in-image `bcrypt`, `scripts/smoke-container.mjs`)
+* [x] Container registry (`.github/workflows/publish-images.yml` pushing immutable SHA/semver tags to GHCR)
 
 ## Deployment
 
-* [ ] Deployment environment
-* [ ] Environment secrets
-* [ ] Deployment workflow
-* [ ] Health verification
-* [ ] Rollback strategy
+* [x] Deployment environment (`staging` environment workflow + production promotion guide)
+* [x] Environment secrets (documented GitHub Environment secrets & `.env.production.example`)
+* [x] Deployment workflow (`.github/workflows/deploy-staging.yml` + `scripts/deploy-staging.sh`)
+* [x] Health verification (`/api/v1/health/ready` polling in deploy script)
+* [x] Rollback strategy (automatic rollback in `deploy-staging.sh` + documented manual rollback & MongoDB backup/restore)
 
 ---
 
@@ -2672,6 +2697,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Socket.IO handshake auth, room authz, live broadcasts, presence lifecycle, and eviction tests (`realtime.integration.test.ts`), RTL socket tests (`RealtimeCollaboration.test.tsx`), and simultaneous two-user live browser E2E sync on `http://localhost:5173` | 🔵 |
 | 2026-12-04 | Phase 16–17  | Sprint D fast-track: implemented `ToastProvider` + realtime notification toasts, `Escape`/outside-click accessibility, HTML5 card drag-and-drop, optimistic list/card/notification updates with rollback, utility/UX unit suites (`utils.test.ts`, `FrontendUX.test.tsx`), and CI `mongo:8` integration job | 🟢 |
 | 2026-12-04 | Verification | Verified Sprint D full workspace suites with live MongoDB 8 and interactive live browser UX checks (card drag-and-drop persistence, `Escape` closing, and live toast notifications) | 🔵 |
+| 2026-12-05 | Phase 18–20  | Sprint E: unified `@trello/config` DB/`TRUST_PROXY`/`ENABLE_HSTS` validation, pruned non-root `api.Dockerfile` & standalone `web.Dockerfile`, separated dev/prod Compose with internal networks, added HTTP & TLS `nginx.prod.conf`, pinned GHCR/CI/staging workflows, & documented backup/rollback | 🟢 |
+| 2026-12-05 | Verification | Verified live Docker builds, in-image `bcrypt`, dev/prod Compose stacks, HTTPS `Secure` cookies, HSTS, two-user WSS collaboration, proxy trust anti-spoofing, and DB restart persistence | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2730,12 +2757,13 @@ Current Focus
 │   └── Verified (unit, policy, Supertest, Socket.IO, RTL, & live `mongo:8` CI workflow verified)
 │
 └── Sprint E: Phases 18–20 (Docker, Nginx & Production Deployment)
-    └── Final deployment verification and readiness sprint
+    └── Docker, Nginx/TLS, CI/CD, GHCR publishing, staging workflow, & backup runbooks implemented and locally verified; live GitHub Actions / remote staging host execution pending external infrastructure
 ```
 
 ## Known Limitations & Operational Assumptions
 
-* **Standalone MongoDB Multi-Collection Cascades:** On standalone `mongo:8` without replica-set transactions, parent deletion (`OrganizationService.deleteOrganization`, `BoardService.deleteBoard`, `ListService.deleteList`) deletes/compacts the parent resource first and then runs child cascade cleanup inside `try/catch`, failing loudly (`500 INTERNAL_ERROR`) with structured logs if cleanup fails rather than ignoring orphaned child records. Recovering from a rare mid-cascade failure on standalone MongoDB requires operator reconciliation or replica-set transactions.
+* **Single API Replica Constraint:** `express-rate-limit` uses in-memory storage and Socket.IO uses the default in-memory adapter plus `BoardPresenceRegistry`. Keep `api` at `1` replica (`deploy.replicas: 1` in `docker-compose.prod.yml`) until Redis-backed rate-limit and Socket.IO Redis adapter/presence stores are introduced.
+* **Standalone MongoDB Multi-Collection Cascades:** On standalone `mongo:8` without replica-set transactions, parent deletion (`OrganizationService.deleteOrganization`, `BoardService.deleteBoard`, `ListService.deleteList`) deletes/compacts the parent resource first and then runs child cascade cleanup inside `try/catch`, failing loudly (`500 INTERNAL_ERROR`) with structured logs if cleanup fails rather than ignoring orphaned child records. Recovering from a rare mid-cascade failure on standalone MongoDB requires operator reconciliation or replica-set transactions (via managed Atlas or self-hosted replica set `MONGODB_URI`).
 * **List/Card Position Isolation (`TEMP_POSITION_OFFSET = 1_000_000`):** Two-phase reordering and moves reserve temporary positions at `1_000_000 + offset` and bound-retry when encountering temporary slots. This assumes fewer than `1_000_000` active/archived items in a single ordering scope (`boardId` for lists, `listId` for cards) and treats stranded failed-rollback temporary positions identically to transient in-flight moves until resolved.
 * **Manual vs Automated Browser E2E:** Browser E2E verification for Lists, Cards, Comments, Labels, Activity, Notifications, and Real-Time Collaboration was conducted interactively against the live Express + Socket.IO + Vite + `mongo:8` stack rather than a repeatable Playwright/Cypress CI suite (scheduled for Phase 17).
 
