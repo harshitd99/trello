@@ -4,6 +4,7 @@ import { Alert, Button, FullPageLoader } from '../../../components';
 import { ActivityFeed } from '../../activity';
 import { BoardListsCanvas } from '../../lists';
 import { useOrganizations } from '../../organizations';
+import { useBoardRealtime } from '../../realtime';
 import { BoardHeader, type BoardWorkspaceTab } from '../components/BoardHeader';
 import { BoardMembersPanel } from '../components/BoardMembersPanel';
 import { BoardSettingsPanel } from '../components/BoardSettingsPanel';
@@ -33,6 +34,8 @@ export function BoardPage() {
     () => (board ? organizations.find((org) => org.id === board.organizationId) : undefined),
     [board, organizations],
   );
+
+  const { connectionStatus, onlineUsers } = useBoardRealtime(board?.id, board?.organizationId);
 
   useEffect(() => {
     setActiveTab('overview');
@@ -95,6 +98,8 @@ export function BoardPage() {
           canManageSettings={canManageSettings}
           activeTab={activeTab}
           onSelectTab={setActiveTab}
+          connectionStatus={connectionStatus}
+          onlineUsers={onlineUsers}
         />
 
         {activeTab === 'overview' ? (

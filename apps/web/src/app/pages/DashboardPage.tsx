@@ -10,11 +10,13 @@ import {
   OrganizationWorkspaceCard,
   useOrganizations,
 } from '../../features/organizations';
+import { useOrganizationRealtime } from '../../features/realtime';
 
 export function DashboardPage() {
   const { user } = useAuth();
   const { selectedOrganization, staleSelectionNotice, dismissStaleSelectionNotice } =
     useOrganizations();
+  useOrganizationRealtime(selectedOrganization?.id);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [showOrgActivity, setShowOrgActivity] = useState(false);
 

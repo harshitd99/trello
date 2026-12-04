@@ -1,4 +1,6 @@
+import type { BoardPresenceUser } from '@trello/types';
 import { Button } from '../../../components';
+import { BoardPresenceBar, type RealtimeConnectionStatus } from '../../realtime';
 import type { BoardSummary } from '../types';
 
 export type BoardWorkspaceTab = 'overview' | 'members' | 'activity' | 'settings';
@@ -9,6 +11,8 @@ export interface BoardHeaderProps {
   canManageSettings: boolean;
   activeTab: BoardWorkspaceTab;
   onSelectTab: (tab: BoardWorkspaceTab) => void;
+  connectionStatus?: RealtimeConnectionStatus;
+  onlineUsers?: readonly BoardPresenceUser[];
 }
 
 export function BoardHeader({
@@ -17,6 +21,8 @@ export function BoardHeader({
   canManageSettings,
   activeTab,
   onSelectTab,
+  connectionStatus = 'disconnected',
+  onlineUsers = [],
 }: BoardHeaderProps) {
   return (
     <header className="surface-card board-header" aria-label="Board header">
@@ -39,6 +45,7 @@ export function BoardHeader({
               No board description provided.
             </p>
           )}
+          <BoardPresenceBar connectionStatus={connectionStatus} users={onlineUsers} />
         </div>
 
         <nav className="board-header__tabs" aria-label="Board sections">
