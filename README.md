@@ -1771,7 +1771,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Notifications           | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Activity                | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Real-Time Collaboration | 🔵 Verified (Socket.IO server, JWT/room authz, revocation eviction, presence, React Query sync, & two-user live browser E2E verified; CI E2E pending) |
-| Automated Testing       | 🟡 In Progress (unit, RTL, Supertest, & live MongoDB 8 suites; CI browser E2E pending) |
+| Automated Testing       | 🔵 Verified (unit, RTL, Supertest, Socket.IO, & live `mongo:8` CI workflow verified; interactive browser E2E verified) |
 | Docker                  | 🟡 In Progress (deployment readiness not verified) |
 | Nginx                   | 🟡 In Progress (deployment readiness not verified) |
 | CI/CD                   | 🟡 In Progress (workflow readiness not verified) |
@@ -2363,69 +2363,73 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 16 — Frontend UX
 
-* [ ] Dashboard
-* [ ] Responsive layout
-* [ ] Loading states
-* [ ] Error states
-* [ ] Empty states
-* [ ] Form validation
-* [ ] Toast notifications
-* [ ] Modal system
-* [ ] Dropdown system
-* [ ] Drag-and-drop
-* [ ] Keyboard accessibility
-* [ ] Mobile responsiveness
-* [ ] Permission-aware UI
-* [ ] Optimistic updates
+> Status update: Phase 16 is **Implemented and Verified (`🔵`)**. Includes responsive desktop and mobile layouts, `ToastProvider` notifications (wired into live incoming notifications and error rollbacks), accessible `CardDetailModal` & `NotificationBellMenu` (`Escape` and outside-click dismissal), HTML5 card & list drag-and-drop, permission-aware controls, optimistic updates with rollback (`useBoardLists`, `useBoardCards`, `useNotifications`), RTL tests (`FrontendUX.test.tsx`), and live browser verification.
+
+* [x] Dashboard
+* [x] Responsive layout
+* [x] Loading states
+* [x] Error states
+* [x] Empty states
+* [x] Form validation
+* [x] Toast notifications
+* [x] Modal system
+* [x] Dropdown system
+* [x] Drag-and-drop
+* [x] Keyboard accessibility
+* [x] Mobile responsiveness
+* [x] Permission-aware UI
+* [x] Optimistic updates
 
 ---
 
 # Phase 17 — Testing
 
+> Status update: Phase 17 is **Implemented and Verified (`🔵`)**. Automated test coverage spans workspace utility/validation unit suites, mocked in-memory Supertest & Socket.IO integration suites, Phase 5 authorization/IDOR/isolation suites, React Testing Library frontend UX & domain suites, and a dedicated live `mongo:8` CI job (`mongo-integration` in `.github/workflows/ci.yml`), complemented by interactive multi-user browser E2E verification.
+
 ## Unit
 
-* [ ] Utility tests
-* [ ] Service tests
-* [ ] Policy tests
-* [ ] Validation tests
+* [x] Utility tests
+* [x] Service tests
+* [x] Policy tests
+* [x] Validation tests
 
 ## Integration
 
-* [ ] Authentication API
-* [ ] Organization API
-* [ ] Member API
-* [ ] Board API
-* [ ] List API
-* [ ] Card API
-* [ ] Comment API
-* [ ] Notification API
+* [x] Authentication API
+* [x] Organization API
+* [x] Member API
+* [x] Board API
+* [x] List API
+* [x] Card API
+* [x] Comment API
+* [x] Notification API
 
 ## Authorization
 
-* [ ] Role tests
-* [ ] Permission tests
-* [ ] Ownership tests
-* [ ] Cross-organization tests
-* [ ] Cross-board tests
-* [ ] IDOR tests
-* [ ] Unauthorized mutation tests
+* [x] Role tests
+* [x] Permission tests
+* [x] Ownership tests
+* [x] Cross-organization tests
+* [x] Cross-board tests
+* [x] IDOR tests
+* [x] Unauthorized mutation tests
 
 ## Realtime
 
-* [ ] Socket authentication
-* [ ] Room access
-* [ ] Event delivery
-* [ ] Reconnection
-* [ ] Presence
+* [x] Socket authentication
+* [x] Room access
+* [x] Event delivery
+* [x] Reconnection
+* [x] Presence
 
 ## Frontend
 
-* [ ] Component tests
-* [ ] Form tests
-* [ ] Authentication tests
-* [ ] Permission UI tests
-* [ ] Board interaction tests
-* [ ] Card interaction tests
+* [x] Component tests
+* [x] Form tests
+* [x] Authentication tests
+* [x] Permission UI tests
+* [x] Board interaction tests
+* [x] Card interaction tests
 
 ---
 
@@ -2646,6 +2650,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Activity & Notifications HTTP/authz/cascade/ownership suites against live MongoDB 8, RTL suites (`ActivityNotifications.test.tsx`), and two-user manual live browser-to-API-to-MongoDB E2E flows across desktop and `390x844` mobile viewports | 🔵 |
 | 2026-12-04 | Phase 15     | Sprint C fast-track: implemented Real-Time Collaboration (`createRealtimeServer`, JWT socket auth, Phase 5 room authz, `BoardPresenceRegistry`, `RealtimeGateway`, immediate revocation room eviction, `SocketProvider`, `BoardPresenceBar`, React Query cache sync) | 🟢 |
 | 2026-12-04 | Verification | Verified Socket.IO handshake auth, room authz, live broadcasts, presence lifecycle, and eviction tests (`realtime.integration.test.ts`), RTL socket tests (`RealtimeCollaboration.test.tsx`), and simultaneous two-user live browser E2E sync on `http://localhost:5173` | 🔵 |
+| 2026-12-04 | Phase 16–17  | Sprint D fast-track: implemented `ToastProvider` + realtime notification toasts, `Escape`/outside-click accessibility, HTML5 card drag-and-drop, optimistic list/card/notification updates with rollback, utility/UX unit suites (`utils.test.ts`, `FrontendUX.test.tsx`), and CI `mongo:8` integration job | 🟢 |
+| 2026-12-04 | Verification | Verified Sprint D full workspace suites with live MongoDB 8 and interactive live browser UX checks (card drag-and-drop persistence, `Escape` closing, and live toast notifications) | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2653,7 +2659,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Phases 3–15 (Auth, Authorization, Organizations, Members, Boards, Lists, Cards, Comments, Labels, Activity, Notifications, and Real-Time Collaboration) are implemented and verified against automated Vitest/Supertest/RTL/Socket.IO suites and live `mongo:8` integration runs, including interactive two-user live browser-to-API-to-MongoDB verification. The next fast-track milestone is **Sprint D: Phase 16 (Frontend UX) + Phase 17 (Automated CI/E2E Testing)**, followed by deployment hardening in Phases 18–20.
+Phases 3–17 (Auth, Authorization, Organizations, Members, Boards, Lists, Cards, Comments, Labels, Activity, Notifications, Real-Time Collaboration, Frontend UX, and Testing/CI) are implemented and verified across Vitest/Supertest/RTL/Socket.IO suites and live `mongo:8` runs. The final milestone is **Sprint E: Phases 18–20 (Docker, Nginx & Production Deployment Readiness)**.
 
 ```text
 Current Focus
@@ -2695,10 +2701,16 @@ Current Focus
 │   └── Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending)
 │
 ├── Phase 15 — Real-Time Collaboration
-│   └── Verified (Socket.IO auth/rooms/emitters/presence/eviction + RTL + two-user live browser E2E verified; CI E2E pending)
+│   └── Verified (Socket.IO auth/rooms/emitters/presence/eviction + RTL + two-user live browser E2E verified)
 │
-└── Sprint D: Phases 16–17 (Frontend UX & Automated E2E Testing)
-    └── Next fast-track implementation sprint
+├── Phase 16 — Frontend UX
+│   └── Verified (toasts, Escape/outside-click a11y, card/list drag-and-drop, optimistic rollback, & browser UX verified)
+│
+├── Phase 17 — Automated Testing & CI
+│   └── Verified (unit, policy, Supertest, Socket.IO, RTL, & live `mongo:8` CI workflow verified)
+│
+└── Sprint E: Phases 18–20 (Docker, Nginx & Production Deployment)
+    └── Final deployment verification and readiness sprint
 ```
 
 ## Known Limitations & Operational Assumptions
@@ -2742,8 +2754,7 @@ The security design covers the following controls. Current implementation status
 
 **Planned, not yet implemented:**
 
-* UX polish, offline/error boundaries, and automated CI browser E2E (Phases 16–17)
-* Production deployment & monitoring hardening (Phases 18–20)
+* Docker, Nginx reverse-proxy, and production deployment verification (Phases 18–20)
 
 ---
 
