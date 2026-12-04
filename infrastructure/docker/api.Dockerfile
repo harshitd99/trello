@@ -16,7 +16,7 @@ COPY tsconfig.json ./
 COPY packages ./packages
 COPY apps/api ./apps/api
 RUN pnpm --filter @trello/api... build \
-  && pnpm --filter @trello/api deploy --prod --legacy --offline /prod/api \
+  && pnpm --filter @trello/api deploy --prod --legacy /prod/api \
   && rm -rf /prod/api/src /prod/api/tests /prod/api/tsconfig*.json
 
 FROM node:22-alpine AS production
