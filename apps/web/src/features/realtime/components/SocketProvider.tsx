@@ -6,6 +6,7 @@ import type {
   PresenceStatus,
   ServerToClientEvents,
 } from '@trello/types';
+import { useToast } from '../../../components';
 import { socket as defaultSocket, type TypedClientSocket } from '../../../services/socket';
 import { tokenStore } from '../../../services/tokenStore';
 import { useAuth } from '../../auth';
@@ -24,6 +25,7 @@ export function SocketProvider({
 }: SocketProviderProps) {
   const { user, status } = useAuth();
   const queryClient = useQueryClient();
+  const { showToast } = useToast();
 
   const [accessToken, setAccessToken] = useState<string | null>(() => tokenStore.getAccessToken());
   const [connectionStatus, setConnectionStatus] =
@@ -284,8 +286,15 @@ export function SocketProvider({
       }
     };
 
-    const onNotificationCreated: ServerToClientEvents['notification:created'] = () => {
+    const onNotificationCreated: ServerToClientEvents['notification:created'] = ({
+      notification,
+    }) => {
       void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      showToast({
+        variant: 'info',
+        title: notification.title,
+        message: notification.message,
+      });
     };
 
     socketClient.on('connect', onConnect);
@@ -367,7 +376,7 @@ export function SocketProvider({
       socketClient.off('activity:created', onActivityCreated);
       socketClient.off('notification:created', onNotificationCreated);
     };
-  }, [queryClient, socketClient, user?.id]);
+  }, [queryClient, showToast, socketClient, user?.id]);
 
   useEffect(() => {
     if (!autoConnect) {

@@ -50,12 +50,80 @@ export function useNotifications(panelOpen: boolean): UseNotificationsResult {
 
   const markOneMutation = useMutation({
     mutationFn: (id: string) => markNotificationReadRequest(id),
-    onSuccess: invalidateAll,
+    onMutate: async (id: string) => {
+      await queryClient.cancelQueries({ queryKey: ['notifications'] });
+      const previousUnread = queryClient.getQueryData<{ unreadCount: number }>(
+        getUnreadCountQueryKey(),
+      );
+      const listKey = getNotificationsQueryKey(unreadOnly);
+      const previousList = queryClient.getQueryData<{
+        items: Notification[];
+        meta: Record<string, unknown>;
+      }>(listKey);
+
+      if (previousUnread) {
+        queryClient.setQueryData(getUnreadCountQueryKey(), {
+          unreadCount: Math.max(0, previousUnread.unreadCount - 1),
+        });
+      }
+      if (previousList) {
+        const nextItems = unreadOnly
+          ? previousList.items.filter((item) => item.id !== id)
+          : previousList.items.map((item) =>
+              item.id === id ? { ...item, isRead: true, readAt: new Date().toISOString() } : item,
+            );
+        queryClient.setQueryData(listKey, { ...previousList, items: nextItems });
+      }
+      return { previousUnread, previousList, listKey };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previousUnread) {
+        queryClient.setQueryData(getUnreadCountQueryKey(), context.previousUnread);
+      }
+      if (context?.previousList) {
+        queryClient.setQueryData(context.listKey, context.previousList);
+      }
+    },
+    onSettled: invalidateAll,
   });
 
   const markAllMutation = useMutation({
     mutationFn: () => markAllNotificationsReadRequest(),
-    onSuccess: invalidateAll,
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: ['notifications'] });
+      const previousUnread = queryClient.getQueryData<{ unreadCount: number }>(
+        getUnreadCountQueryKey(),
+      );
+      const listKey = getNotificationsQueryKey(unreadOnly);
+      const previousList = queryClient.getQueryData<{
+        items: Notification[];
+        meta: Record<string, unknown>;
+      }>(listKey);
+
+      if (previousUnread) {
+        queryClient.setQueryData(getUnreadCountQueryKey(), { unreadCount: 0 });
+      }
+      if (previousList) {
+        const nextItems = unreadOnly
+          ? []
+          : previousList.items.map((item) => ({
+              ...item,
+              isRead: true,
+              readAt: item.readAt ?? new Date().toISOString(),
+            }));
+        queryClient.setQueryData(listKey, { ...previousList, items: nextItems });
+      }
+      return { previousUnread, previousList, listKey };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previousUnread) {
+        queryClient.setQueryData(getUnreadCountQueryKey(), context.previousUnread);
+      }
+      if (context?.previousList) {
+        queryClient.setQueryData(context.listKey, context.previousList);
+      }
+    },
+    onSettled: invalidateAll,
   });
 
   const deleteMutation = useMutation({

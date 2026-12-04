@@ -1,10 +1,38 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Button, Spinner } from '../../../components';
+import { Alert, Button, Spinner, useToast } from '../../../components';
 import { useNotifications } from '../hooks/useNotifications';
 
 export function NotificationBellMenu() {
   const [isOpen, setIsOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [isOpen]);
   const {
     notifications,
     unreadCount,
@@ -19,15 +47,32 @@ export function NotificationBellMenu() {
     isMarkingAllRead,
   } = useNotifications(isOpen);
 
+  const runNotificationAction = async (
+    action: () => Promise<unknown>,
+    fallbackMessage: string,
+  ): Promise<void> => {
+    setActionError(null);
+    try {
+      await action();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : fallbackMessage;
+      setActionError(msg);
+      showToast({ variant: 'error', title: 'Notification error', message: msg });
+    }
+  };
+
   return (
-    <div className="notif-menu">
+    <div className="notif-menu" ref={containerRef}>
       <Button
         variant="secondary"
         size="sm"
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          setActionError(null);
+          setIsOpen((prev) => !prev);
+        }}
       >
         <span>Notifications</span>
         {unreadCount > 0 ? <span className="notif-badge">{unreadCount}</span> : null}
@@ -46,7 +91,12 @@ export function NotificationBellMenu() {
                 variant="ghost"
                 size="sm"
                 disabled={unreadCount === 0 || isMarkingAllRead}
-                onClick={() => void markAllAsRead()}
+                onClick={() =>
+                  void runNotificationAction(
+                    () => markAllAsRead(),
+                    'Failed to mark all notifications read.',
+                  )
+                }
               >
                 Mark all read
               </Button>
@@ -64,6 +114,8 @@ export function NotificationBellMenu() {
             />
             <span>Unread only</span>
           </label>
+
+          {actionError ? <Alert variant="error">{actionError}</Alert> : null}
 
           {isLoading ? (
             <div className="org-list__status" role="status">
@@ -101,7 +153,16 @@ export function NotificationBellMenu() {
                         </Link>
                       ) : null}
                       {!item.isRead ? (
-                        <Button variant="ghost" size="sm" onClick={() => void markAsRead(item.id)}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            void runNotificationAction(
+                              () => markAsRead(item.id),
+                              'Failed to mark notification read.',
+                            )
+                          }
+                        >
                           Mark read
                         </Button>
                       ) : null}
@@ -109,7 +170,12 @@ export function NotificationBellMenu() {
                         variant="ghost"
                         size="sm"
                         className="btn--danger-text"
-                        onClick={() => void deleteNotification(item.id)}
+                        onClick={() =>
+                          void runNotificationAction(
+                            () => deleteNotification(item.id),
+                            'Failed to delete notification.',
+                          )
+                        }
                       >
                         Delete
                       </Button>

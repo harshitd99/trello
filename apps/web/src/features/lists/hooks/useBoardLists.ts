@@ -49,8 +49,33 @@ export function useBoardLists({ boardId, includeArchived = false }: UseBoardList
     },
   });
 
-  const reorderMutation = useMutation<List[], Error, ReorderListsInput>({
+  const reorderMutation = useMutation<
+    List[],
+    Error,
+    ReorderListsInput,
+    { previousLists: List[] | undefined; queryKey: ReturnType<typeof getBoardListsQueryKey> }
+  >({
     mutationFn: (input) => reorderListsRequest(boardId!, input),
+    onMutate: async (input) => {
+      const queryKey = getBoardListsQueryKey(boardId, includeArchived);
+      await queryClient.cancelQueries({ queryKey: getBoardListsScopeKey(boardId) });
+      const previousLists = queryClient.getQueryData<List[]>(queryKey);
+      if (previousLists) {
+        const positionById = new Map(input.listIds.map((id, idx) => [id, idx]));
+        const optimistic = [...previousLists].sort((a, b) => {
+          const posA = positionById.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+          const posB = positionById.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+          return posA - posB;
+        });
+        queryClient.setQueryData<List[]>(queryKey, optimistic);
+      }
+      return { previousLists, queryKey };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previousLists) {
+        queryClient.setQueryData<List[]>(context.queryKey, context.previousLists);
+      }
+    },
     onSuccess: async (reordered) => {
       if (boardId) {
         queryClient.setQueryData<List[]>(getBoardListsQueryKey(boardId, false), reordered);

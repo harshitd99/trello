@@ -62,8 +62,38 @@ export function useBoardCards({ boardId, includeArchived = false }: UseBoardCard
     },
   });
 
-  const moveMutation = useMutation<Card, Error, { cardId: string; input: MoveCardInput }>({
+  const moveMutation = useMutation<
+    Card,
+    Error,
+    { cardId: string; input: MoveCardInput },
+    {
+      previousCards: PaginatedResult<Card> | undefined;
+      queryKey: ReturnType<typeof getBoardCardsQueryKey>;
+    }
+  >({
     mutationFn: ({ cardId, input }) => moveCardRequest(cardId, input),
+    onMutate: async ({ cardId, input }) => {
+      const queryKey = getBoardCardsQueryKey(boardId, includeArchived);
+      await queryClient.cancelQueries({ queryKey: getBoardCardsScopeKey(boardId) });
+      const previousCards = queryClient.getQueryData<PaginatedResult<Card>>(queryKey);
+      if (previousCards) {
+        const nextItems = previousCards.items.map((item) =>
+          item.id === cardId
+            ? { ...item, listId: input.targetListId, position: input.position }
+            : item,
+        );
+        queryClient.setQueryData<PaginatedResult<Card>>(queryKey, {
+          ...previousCards,
+          items: nextItems,
+        });
+      }
+      return { previousCards, queryKey };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previousCards) {
+        queryClient.setQueryData<PaginatedResult<Card>>(context.queryKey, context.previousCards);
+      }
+    },
     onSuccess: async (moved) => {
       await invalidateCards(moved.id);
     },

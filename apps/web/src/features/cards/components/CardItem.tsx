@@ -1,10 +1,15 @@
+import type { DragEvent } from 'react';
 import type { Label } from '@trello/types';
 import type { Card } from '../types';
 
 export interface CardItemProps {
   card: Card;
   labelMap?: ReadonlyMap<string, Label>;
+  canDrag?: boolean;
   onOpen: (card: Card) => void;
+  onDragStartCard?: (cardId: string) => void;
+  onDragEndCard?: () => void;
+  onDropOnCard?: (targetCard: Card) => void;
 }
 
 function formatDueDate(iso: string | null): string | null {
@@ -15,7 +20,15 @@ function formatDueDate(iso: string | null): string | null {
   return datePart || null;
 }
 
-export function CardItem({ card, labelMap, onOpen }: CardItemProps) {
+export function CardItem({
+  card,
+  labelMap,
+  canDrag = false,
+  onOpen,
+  onDragStartCard,
+  onDragEndCard,
+  onDropOnCard,
+}: CardItemProps) {
   const formattedDue = formatDueDate(card.dueDate);
   const assigneeCount = card.assigneeIds.length;
   const resolvedLabels = labelMap
@@ -24,10 +37,46 @@ export function CardItem({ card, labelMap, onOpen }: CardItemProps) {
         .filter((label): label is Label => label !== undefined)
     : [];
 
+  const handleDragStart = (event: DragEvent<HTMLButtonElement>) => {
+    if (!canDrag) {
+      return;
+    }
+    event.stopPropagation();
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/card-id', card.id);
+    }
+    onDragStartCard?.(card.id);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLButtonElement>) => {
+    if (!canDrag || !onDropOnCard) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+  };
+
+  const handleDrop = (event: DragEvent<HTMLButtonElement>) => {
+    if (!canDrag || !onDropOnCard) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    onDropOnCard(card);
+  };
+
   return (
     <button
       type="button"
       className={`card-item ${card.isArchived ? 'card-item--archived' : ''}`}
+      draggable={canDrag}
+      onDragStart={handleDragStart}
+      onDragEnd={() => onDragEndCard?.()}
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
       onClick={() => onOpen(card)}
       aria-label={`Open card ${card.title}`}
     >

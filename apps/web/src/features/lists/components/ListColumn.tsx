@@ -26,6 +26,9 @@ export interface ListColumnProps {
   onMoveRight?: () => void;
   onDragStartList?: (listId: string) => void;
   onDropOnList?: (targetListId: string) => void;
+  onDragStartCard?: (cardId: string) => void;
+  onDragEndCard?: () => void;
+  onDropOnCard?: (targetCard: Card) => void;
 }
 
 export function ListColumn({
@@ -48,6 +51,9 @@ export function ListColumn({
   onMoveRight,
   onDragStartList,
   onDropOnList,
+  onDragStartCard,
+  onDragEndCard,
+  onDropOnCard,
 }: ListColumnProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [draftName, setDraftName] = useState(list.name);
@@ -128,8 +134,13 @@ export function ListColumn({
     if (!canDrag) {
       return;
     }
-    event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', list.id);
+    if (event.target instanceof HTMLElement && event.target.closest('.card-item')) {
+      return;
+    }
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', list.id);
+    }
     onDragStartList?.(list.id);
   };
 
@@ -138,7 +149,9 @@ export function ListColumn({
       return;
     }
     event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
     setIsDragOver(true);
   };
 
@@ -225,7 +238,11 @@ export function ListColumn({
                 <CardItem
                   card={card}
                   labelMap={labelMap}
+                  canDrag={canDrag && !card.isArchived}
                   onOpen={(selected) => onOpenCard?.(selected)}
+                  onDragStartCard={onDragStartCard}
+                  onDragEndCard={onDragEndCard}
+                  onDropOnCard={onDropOnCard}
                 />
               </div>
             ))}

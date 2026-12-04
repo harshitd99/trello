@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Spinner } from '../../../components';
+import { Alert, Button, Spinner, useToast } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
 import { CardDetailModal, useBoardCards, type Card } from '../../cards';
 import { BoardLabelsManager, useBoardLabels } from '../../labels';
@@ -27,8 +27,10 @@ export function BoardListsCanvas({
   const [showLabelsPanel, setShowLabelsPanel] = useState(false);
   const [selectedLabelFilterId, setSelectedLabelFilterId] = useState('');
   const [draggedListId, setDraggedListId] = useState<string | null>(null);
+  const [draggedCardId, setDraggedCardId] = useState<string | null>(null);
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const { showToast } = useToast();
 
   const {
     lists,
@@ -81,6 +83,7 @@ export function BoardListsCanvas({
     setShowLabelsPanel(false);
     setSelectedLabelFilterId('');
     setDraggedListId(null);
+    setDraggedCardId(null);
     setSelectedCard(null);
     setActionError(null);
   }, [boardId]);
@@ -149,7 +152,46 @@ export function BoardListsCanvas({
     }
   };
 
+  const handleMoveCardByDrop = async (
+    cardId: string,
+    targetListId: string,
+    targetPosition?: number,
+  ): Promise<void> => {
+    const sourceCard = cards.find((item) => item.id === cardId);
+    if (!sourceCard || sourceCard.isArchived) {
+      return;
+    }
+
+    const destCards = cardsByList.get(targetListId) ?? [];
+    const nextPosition =
+      targetPosition !== undefined
+        ? targetPosition
+        : sourceCard.listId === targetListId
+          ? Math.max(0, destCards.length - 1)
+          : destCards.length;
+
+    if (sourceCard.listId === targetListId && sourceCard.position === nextPosition) {
+      return;
+    }
+
+    setActionError(null);
+    try {
+      await moveCard(sourceCard.id, { targetListId, position: nextPosition });
+    } catch (err) {
+      const msg = err instanceof ApiClientError ? err.message : 'Unable to move card right now.';
+      setActionError(msg);
+      showToast({ variant: 'error', title: 'Card move failed', message: msg });
+    }
+  };
+
   const handleDropOnList = async (targetListId: string): Promise<void> => {
+    if (draggedCardId) {
+      const movingId = draggedCardId;
+      setDraggedCardId(null);
+      await handleMoveCardByDrop(movingId, targetListId);
+      return;
+    }
+
     if (!draggedListId || draggedListId === targetListId) {
       setDraggedListId(null);
       return;
@@ -159,6 +201,16 @@ export function BoardListsCanvas({
     const toIndex = activeLists.findIndex((list) => list.id === targetListId);
     setDraggedListId(null);
     await handleReorderByIndices(fromIndex, toIndex);
+  };
+
+  const handleDropOnCard = async (targetCard: Card): Promise<void> => {
+    if (!draggedCardId || draggedCardId === targetCard.id) {
+      setDraggedCardId(null);
+      return;
+    }
+    const movingId = draggedCardId;
+    setDraggedCardId(null);
+    await handleMoveCardByDrop(movingId, targetCard.listId, targetCard.position);
   };
 
   return (
@@ -302,6 +354,9 @@ export function BoardListsCanvas({
                 onMoveRight={() => void handleReorderByIndices(activeIndex, activeIndex + 1)}
                 onDragStartList={setDraggedListId}
                 onDropOnList={(targetId) => void handleDropOnList(targetId)}
+                onDragStartCard={(cardId) => setDraggedCardId(cardId)}
+                onDragEndCard={() => setDraggedCardId(null)}
+                onDropOnCard={(targetCard) => void handleDropOnCard(targetCard)}
               />
             );
           })}
