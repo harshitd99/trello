@@ -1722,7 +1722,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Organizations           | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Members                 | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Boards                  | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
-| Lists                   | 🔵 Verified (backend + live MongoDB 8 + live browser E2E verified) |
+| Lists                   | 🔵 Verified (backend + live MongoDB 8 + manual live browser E2E verified; automated CI E2E suite pending) |
 | Cards                   | ⬜ Not Started                              |
 | Comments                | ⬜ Not Started                              |
 | Labels                  | ⬜ Not Started                              |
@@ -2091,7 +2091,7 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 9 — Lists
 
-> Status update: Phase 9 is **Implemented and Verified (`🔵`)**. Lists integrate directly with Phase 5 `AuthorizationService` and Phase 8 Boards (`ListModel`, `MongooseListRepository` with two-phase reorder + standalone MongoDB compensating rollback, `ListService` with board/org cascade cleanup, REST routes under `/api/v1/boards/:boardId/lists` and `/api/v1/lists`, frontend `features/lists/` workspace integrated into `BoardPage`, unit/integration/live MongoDB 8 tests, and live browser-to-API-to-MongoDB E2E checks).
+> Status update: Phase 9 is **Implemented and Verified (`🔵`)**. Lists integrate directly with Phase 5 `AuthorizationService` and Phase 8 Boards (`ListModel`, `MongooseListRepository` with two-phase reorder + standalone MongoDB compensating rollback and `TEMP_POSITION_OFFSET` concurrency isolation, `ListService` with board/org cascade cleanup, REST routes under `/api/v1/boards/:boardId/lists` and `/api/v1/lists`, frontend `features/lists/` workspace integrated into `BoardPage`, unit/integration/live MongoDB 8 tests, and manual live browser-to-API-to-MongoDB E2E checks on the updated `.lists-track` grid layout; automated browser E2E in CI remains pending).
 
 ## Backend
 
@@ -2581,7 +2581,7 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Phase 8      | Implemented Boards & Board Members vertical feature (Mongoose models/repos, transaction + compensating fallback, Phase 5 authz enforcement, org/member cleanup cascades, frontend board dashboard/workspace/settings/members UI, and tests) | 🟢 |
 | 2026-12-04 | Verification | Verified Boards CRUD, archive/search filtering, unique board-member index under concurrency, role/viewer guards, and cascade cleanup against live MongoDB 8 | 🔵 |
 | 2026-12-04 | Phase 9      | Implemented Lists vertical feature (Mongoose model/repo with two-phase reorder + standalone MongoDB compensating rollback, Phase 5 authz reuse, board/org deletion cascades, frontend `BoardListsCanvas` UI, and tests) | 🟢 |
-| 2026-12-04 | Verification | Verified Lists CRUD, two-phase reorder, standalone MongoDB rollback, concurrency/unique-position index, viewer/org-removal guards, and live browser-to-API-to-MongoDB E2E flow | 🔵 |
+| 2026-12-04 | Verification | Verified Lists CRUD, two-phase reorder, standalone MongoDB rollback/concurrency guards, viewer/org-removal guards, and manual live browser-to-API-to-MongoDB E2E flow on updated `.lists-track` UI (no CI browser E2E runner yet) | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2613,7 +2613,7 @@ Current Focus
 │   └── Backend + live MongoDB 8 verified; frontend implemented (dedicated live browser E2E pending)
 │
 ├── Phase 9 — Lists
-│   └── Verified (backend + live MongoDB 8 + live browser E2E verified)
+│   └── Verified (backend + live MongoDB 8 + manual live browser E2E verified; automated CI browser E2E pending)
 │
 └── Phase 10 — Cards
     └── Next planned implementation phase
