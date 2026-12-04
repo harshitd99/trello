@@ -15,6 +15,7 @@ import type {
 import { createQueryClient } from '../src/app/providers/queryClient';
 import { AppRoutes } from '../src/app/router/AppRouter';
 import { AuthProvider } from '../src/features/auth';
+import * as activityApi from '../src/features/activity/api/activityApi';
 import * as authApi from '../src/features/auth/api/authApi';
 import * as boardsApi from '../src/features/boards/api/boardsApi';
 import * as cardsApi from '../src/features/cards/api/cardsApi';
@@ -22,6 +23,7 @@ import * as commentsApi from '../src/features/comments/api/commentsApi';
 import * as labelsApi from '../src/features/labels/api/labelsApi';
 import * as listsApi from '../src/features/lists/api/listsApi';
 import * as membersApi from '../src/features/members/api/membersApi';
+import * as notificationsApi from '../src/features/notifications/api/notificationsApi';
 import * as organizationsApi from '../src/features/organizations/api/organizationsApi';
 import { tokenStore } from '../src/services/tokenStore';
 import { ApiClientError } from '../src/utils/apiError';
@@ -181,6 +183,8 @@ describe('Cards UI, modal editing, assignees, movement, errors, and permission g
     );
     vi.spyOn(labelsApi, 'listBoardLabelsRequest').mockResolvedValue(makePaginated([]));
     vi.spyOn(commentsApi, 'listCardCommentsRequest').mockResolvedValue(makePaginated([]));
+    vi.spyOn(activityApi, 'listCardActivityRequest').mockResolvedValue(makePaginated([]));
+    vi.spyOn(notificationsApi, 'getUnreadCountRequest').mockResolvedValue({ unreadCount: 0 });
   });
 
   function setupMutableCardMocks(

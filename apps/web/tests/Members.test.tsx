@@ -14,6 +14,7 @@ import { AppRoutes } from '../src/app/router/AppRouter';
 import { AuthProvider } from '../src/features/auth';
 import * as authApi from '../src/features/auth/api/authApi';
 import * as membersApi from '../src/features/members/api/membersApi';
+import * as notificationsApi from '../src/features/notifications/api/notificationsApi';
 import * as organizationsApi from '../src/features/organizations/api/organizationsApi';
 import { tokenStore } from '../src/services/tokenStore';
 import { ApiClientError } from '../src/utils/apiError';
@@ -165,6 +166,7 @@ describe('OrganizationMembersPanel UI, validation, pagination, and permission ga
       expiresIn: '15m',
     });
     vi.spyOn(authApi, 'getMeRequest').mockResolvedValue({ user: mockUser });
+    vi.spyOn(notificationsApi, 'getUnreadCountRequest').mockResolvedValue({ unreadCount: 0 });
   });
 
   it('lists members with pagination and validates/adds members with 404 and 409 error handling', async () => {

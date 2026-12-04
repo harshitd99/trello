@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 import { Button } from '../components';
 import { useAuth } from '../features/auth/hooks/useAuth';
+import { NotificationBellMenu } from '../features/notifications';
 import { OrganizationProvider, OrganizationSwitcher } from '../features/organizations';
 
 export function AppLayout() {
@@ -39,6 +40,7 @@ export function AppLayout() {
             </div>
 
             <div className="app-header__actions">
+              {user ? <NotificationBellMenu /> : null}
               {user ? (
                 <div className="app-header__user">
                   <p className="app-header__user-name">{user.name}</p>

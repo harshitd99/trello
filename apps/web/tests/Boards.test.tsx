@@ -19,6 +19,7 @@ import * as boardsApi from '../src/features/boards/api/boardsApi';
 import * as cardsApi from '../src/features/cards/api/cardsApi';
 import * as labelsApi from '../src/features/labels/api/labelsApi';
 import * as membersApi from '../src/features/members/api/membersApi';
+import * as notificationsApi from '../src/features/notifications/api/notificationsApi';
 import * as organizationsApi from '../src/features/organizations/api/organizationsApi';
 import { tokenStore } from '../src/services/tokenStore';
 import { ApiClientError } from '../src/utils/apiError';
@@ -177,6 +178,7 @@ describe('Boards dashboard, workspace, settings, members, and permission-aware U
     });
     vi.spyOn(cardsApi, 'listBoardCardsRequest').mockResolvedValue(makePaginated([]));
     vi.spyOn(labelsApi, 'listBoardLabelsRequest').mockResolvedValue(makePaginated([]));
+    vi.spyOn(notificationsApi, 'getUnreadCountRequest').mockResolvedValue({ unreadCount: 0 });
     vi.spyOn(authApi, 'getMeRequest').mockResolvedValue({ user: mockUser });
     vi.spyOn(membersApi, 'listOrganizationMembersRequest').mockResolvedValue(
       makePaginated<OrganizationMemberDto>([orgBob, orgCarolViewer]),

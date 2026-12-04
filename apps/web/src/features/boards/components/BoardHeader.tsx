@@ -1,7 +1,7 @@
 import { Button } from '../../../components';
 import type { BoardSummary } from '../types';
 
-export type BoardWorkspaceTab = 'overview' | 'members' | 'settings';
+export type BoardWorkspaceTab = 'overview' | 'members' | 'activity' | 'settings';
 
 export interface BoardHeaderProps {
   board: BoardSummary;
@@ -55,6 +55,13 @@ export function BoardHeader({
             onClick={() => onSelectTab('members')}
           >
             Board members
+          </Button>
+          <Button
+            size="sm"
+            variant={activeTab === 'activity' ? 'primary' : 'secondary'}
+            onClick={() => onSelectTab('activity')}
+          >
+            Board activity
           </Button>
           {canManageSettings ? (
             <Button

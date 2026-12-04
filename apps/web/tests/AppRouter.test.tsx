@@ -7,6 +7,7 @@ import { createQueryClient } from '../src/app/providers/queryClient';
 import { AppRoutes } from '../src/app/router/AppRouter';
 import { AuthProvider, getSafeRedirectPath } from '../src/features/auth';
 import * as authApi from '../src/features/auth/api/authApi';
+import * as notificationsApi from '../src/features/notifications/api/notificationsApi';
 import { tokenStore } from '../src/services/tokenStore';
 import { ApiClientError } from '../src/utils/apiError';
 import { mockAuthSession, mockUser } from './helpers/testFixtures';
@@ -28,6 +29,7 @@ describe('AppRoutes authentication and route guards', () => {
   beforeEach(() => {
     tokenStore.clear();
     vi.restoreAllMocks();
+    vi.spyOn(notificationsApi, 'getUnreadCountRequest').mockResolvedValue({ unreadCount: 0 });
   });
 
   it('waits for session restoration before deciding protected routes', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Alert, Button, FullPageLoader } from '../../../components';
+import { ActivityFeed } from '../../activity';
 import { BoardListsCanvas } from '../../lists';
 import { useOrganizations } from '../../organizations';
 import { BoardHeader, type BoardWorkspaceTab } from '../components/BoardHeader';
@@ -107,6 +108,10 @@ export function BoardPage() {
 
         {activeTab === 'members' ? (
           <BoardMembersPanel board={board} organizationRole={parentOrg?.role} />
+        ) : null}
+
+        {activeTab === 'activity' ? (
+          <ActivityFeed scope="board" targetId={board.id} title="Board activity" />
         ) : null}
 
         {activeTab === 'settings' && canManageSettings ? (

@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { BoardRole, Label, List } from '@trello/types';
 import { Alert, Button, Input, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
+import { ActivityFeed } from '../../activity';
 import { CardCommentsSection } from '../../comments';
 import { CardLabelPicker } from '../../labels';
 import { getCardDetailQueryKey, getCardRequest } from '../api/cardsApi';
@@ -349,6 +350,8 @@ export function CardDetailModal({
         ) : null}
 
         <CardCommentsSection cardId={activeCard.id} boardRole={boardRole} canMutate={canMutate} />
+
+        <ActivityFeed scope="card" targetId={activeCard.id} title="Card activity" compact />
 
         {canMutate ? (
           <div className="card-modal__section">

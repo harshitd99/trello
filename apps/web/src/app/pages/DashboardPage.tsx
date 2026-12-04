@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button } from '../../components';
+import { ActivityFeed } from '../../features/activity';
 import { useAuth } from '../../features/auth';
 import { BoardDashboardSection } from '../../features/boards';
 import { OrganizationMembersPanel } from '../../features/members';
@@ -12,8 +13,10 @@ import {
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const { staleSelectionNotice, dismissStaleSelectionNotice } = useOrganizations();
+  const { selectedOrganization, staleSelectionNotice, dismissStaleSelectionNotice } =
+    useOrganizations();
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showOrgActivity, setShowOrgActivity] = useState(false);
 
   if (!user) {
     return null;
@@ -97,6 +100,24 @@ export function DashboardPage() {
           <OrganizationWorkspaceCard />
           <BoardDashboardSection />
           <OrganizationMembersPanel />
+          {selectedOrganization ? (
+            <div className="org-activity-toggle">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowOrgActivity((prev) => !prev)}
+              >
+                {showOrgActivity ? 'Hide workspace activity' : 'View workspace activity'}
+              </Button>
+              {showOrgActivity ? (
+                <ActivityFeed
+                  scope="organization"
+                  targetId={selectedOrganization.id}
+                  title="Workspace activity"
+                />
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </div>

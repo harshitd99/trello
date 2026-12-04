@@ -12,6 +12,7 @@ import * as boardsApi from '../src/features/boards/api/boardsApi';
 import * as cardsApi from '../src/features/cards/api/cardsApi';
 import * as labelsApi from '../src/features/labels/api/labelsApi';
 import * as listsApi from '../src/features/lists/api/listsApi';
+import * as notificationsApi from '../src/features/notifications/api/notificationsApi';
 import * as organizationsApi from '../src/features/organizations/api/organizationsApi';
 import { tokenStore } from '../src/services/tokenStore';
 import { ApiClientError } from '../src/utils/apiError';
@@ -148,6 +149,7 @@ describe('BoardListsCanvas UI, CRUD, ordering, error handling, and permission ga
     );
     vi.spyOn(cardsApi, 'listBoardCardsRequest').mockResolvedValue(makePaginated([]));
     vi.spyOn(labelsApi, 'listBoardLabelsRequest').mockResolvedValue(makePaginated([]));
+    vi.spyOn(notificationsApi, 'getUnreadCountRequest').mockResolvedValue({ unreadCount: 0 });
   });
 
   it('handles error + retry, empty state, validation, and create/edit/archive/reorder/delete workflows', async () => {
