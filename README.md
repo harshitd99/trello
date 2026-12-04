@@ -1635,33 +1635,39 @@ For production ACID multi-document transactions:
 
 # Nginx
 
-Nginx is the planned reverse proxy for the production deployment. Its configuration and routing are tracked in Phase 19.
+Nginx acts as the sole public reverse proxy in front of the static `web` (`:8080`) and `api` (`:4000`) containers:
 
 ```text
 Internet
    │
    ▼
- Nginx
+ Nginx (:80 / :443)
    │
-   ├── /
-   │    └── Frontend
-   │
-   ├── /api
-   │    └── Backend
-   │
-   └── /socket.io
-        └── Socket.IO
+   ├── /api/v1/     ──► api:4000
+   ├── /api/*       ──► 404 JSON (never falls through to SPA)
+   ├── /socket.io/  ──► api:4000 (HTTP/1.1 WebSocket + polling, proxy_buffering off, 3600s timeouts)
+   └── /            ──► web:8080 (SPA static assets + history fallback)
 ```
 
-Nginx is responsible for:
+### Configurations & Supported HTTPS/TLS Modes
 
-* Reverse proxying
-* Frontend routing
-* API routing
-* WebSocket support
-* Compression
-* Production HTTP configuration
-* HTTPS/TLS configuration
+Plain HTTP is **for local development only** (`infrastructure/nginx/nginx.conf`). Production authentication issues `Secure` refresh-token cookies (`NODE_ENV=production`) and requires HTTPS via one of two supported topologies:
+
+1. **TLS Termination in Nginx (Default in `docker-compose.prod.yml`)**
+   * Uses `infrastructure/nginx/nginx.prod.conf`: port `80` serves `/.well-known/acme-challenge/` (for Certbot/ACME HTTP-01 renewal) and redirects all other traffic (`301`) to `https://$host$request_uri`.
+   * Port `443` terminates TLS 1.2/1.3 using certificates mounted at `/etc/nginx/certs/fullchain.pem` and `/etc/nginx/certs/privkey.pem` (from `NGINX_CERTS_DIR`, never committed to Git) and emits `Strict-Transport-Security: max-age=31536000; includeSubDomains` **only** on HTTPS responses.
+   * Keep `TRUST_PROXY=1` and `ENABLE_HSTS=false` on the API container.
+   * Renewal strategy: run Certbot/ACME or a secrets-manager sync on the host writing into `NGINX_CERTS_DIR`, followed by `docker compose -f docker-compose.prod.yml exec nginx nginx -s reload`.
+
+2. **TLS Termination at an External Load Balancer / CDN**
+   * Terminate TLS at a trusted cloud load balancer or CDN in front of Nginx, set `NGINX_CONF_FILE=./infrastructure/nginx/nginx.conf`, and forward `X-Forwarded-For` and `X-Forwarded-Proto: https`.
+   * Set `TRUST_PROXY=2` (or an explicit trusted proxy IP/CIDR list) on the API so `express-rate-limit` and audit logs resolve the real client IP without trusting arbitrary client headers, and enable HSTS at the load balancer (or set `ENABLE_HSTS=true`).
+
+### Proxy Limits & Security Headers
+
+* `server_tokens off` and `client_max_body_size 2m` (matching Express's `1mb` JSON limit with safe headroom).
+* `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: strict-origin-when-cross-origin` on both dev and prod configs; `Strict-Transport-Security` strictly on HTTPS (`:443`) only.
+* `map $http_upgrade $connection_upgrade` preserves HTTP/1.1 keep-alive for polling while upgrading WebSocket handshakes on `/socket.io/` with `proxy_buffering off`, `proxy_read_timeout 3600s`, and `proxy_send_timeout 3600s`.
 
 ---
 
@@ -1789,7 +1795,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Real-Time Collaboration | 🔵 Verified (Socket.IO server, JWT/room authz, revocation eviction, presence, React Query sync, & two-user live browser E2E verified; CI E2E pending) |
 | Automated Testing       | 🔵 Verified (unit, RTL, Supertest, Socket.IO, & live `mongo:8` CI workflow verified; interactive browser E2E verified) |
 | Docker                  | 🔵 Phase 18 verified (multi-stage builds, non-root execution, `bcrypt` in-image runtime, Compose stack, and DB restart persistence verified) |
-| Nginx                   | 🟡 In Progress (deployment readiness not verified) |
+| Nginx                   | 🔵 Phase 19 verified (HTTP dev & TLS HTTPS prod configs, `nginx -t`, `Secure` cookies, HSTS, two-user WSS, & proxy trust verified) |
 | CI/CD                   | 🟡 In Progress (workflow readiness not verified) |
 | Production Deployment   | ⬜ Not Started                              |
 
@@ -2482,15 +2488,15 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 19 — Nginx
 
-* [ ] Nginx configuration
-* [ ] Frontend proxy
-* [ ] API proxy
-* [ ] Socket.IO proxy
-* [ ] WebSocket support
-* [ ] Compression
-* [ ] Security headers
-* [ ] Production routing
-* [ ] HTTPS/TLS
+* [x] Nginx configuration (`infrastructure/nginx/nginx.conf` for dev HTTP, `infrastructure/nginx/nginx.prod.conf` for prod HTTPS)
+* [x] Frontend proxy (`/` -> `web:8080`, SPA fallback isolated from `/api/` and `/socket.io/`)
+* [x] API proxy (`/api/v1/` -> `api:4000`, `/api/*` returning `404` JSON, `client_max_body_size 2m`)
+* [x] Socket.IO proxy (`/socket.io/` with `proxy_buffering off`, `3600s` timeouts, `map $http_upgrade $connection_upgrade`)
+* [x] WebSocket support (verified two-user WSS collaboration, presence updates, and disconnect events through Nginx)
+* [x] Compression (`gzip` + `gzip_vary on` across HTML/CSS/JS/JSON/SVG)
+* [x] Security headers (`server_tokens off`, `nosniff`, `SAMEORIGIN`, `Referrer-Policy`, HTTPS-only HSTS)
+* [x] Production routing (`TRUST_PROXY` forwarding & anti-spoofing rate limit verified; `api`/`mongo` ports unexposed)
+* [x] HTTPS/TLS (HTTP->HTTPS redirect, TLS 1.2/1.3 cert mounting, `Secure` refresh cookie rotation verified)
 
 ---
 
