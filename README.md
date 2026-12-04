@@ -1209,13 +1209,24 @@ PATCH  /api/v1/cards/:cardId/move               Move card within a list or acros
 DELETE /api/v1/cards/:cardId                    Delete card and compact remaining list positions (requires card:delete)
 ```
 
-## Planned: Comments
+## Comments
 
 ```text
-GET    /cards/:cardId/comments
-POST   /cards/:cardId/comments
-PATCH  /comments/:commentId
-DELETE /comments/:commentId
+GET    /api/v1/cards/:cardId/comments           List comments on a card in chronological order with author metadata (requires comment:read)
+POST   /api/v1/cards/:cardId/comments           Create comment on a card (requires comment:create)
+PATCH  /api/v1/comments/:commentId              Edit comment content and set editedAt (author only; requires comment:update)
+DELETE /api/v1/comments/:commentId              Delete comment (author or board admin moderation; requires comment:delete)
+```
+
+## Labels
+
+```text
+GET    /api/v1/boards/:boardId/labels           List labels configured on a board (requires board:read)
+POST   /api/v1/boards/:boardId/labels           Create a unique board label with hex color (requires member/admin access)
+PATCH  /api/v1/labels/:labelId                  Update board label name or color (requires member/admin access)
+DELETE /api/v1/labels/:labelId                  Delete board label and detach it from all cards cleanly
+POST   /api/v1/cards/:cardId/labels/:labelId    Attach a board label to a card (cross-board IDOR blocked)
+DELETE /api/v1/cards/:cardId/labels/:labelId    Detach a board label from a card
 ```
 
 The API surface may evolve as individual features are implemented.
@@ -1737,8 +1748,8 @@ The implementation tracker is the **source of truth for project progress**.
 | Boards                  | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Lists                   | 🔵 Verified (backend + live MongoDB 8 + manual live browser E2E verified; automated CI E2E suite pending) |
 | Cards                   | 🔵 Verified (backend + live MongoDB 8 + cross-phase + manual live browser E2E verified; card activity & CI E2E pending) |
-| Comments                | ⬜ Not Started                              |
-| Labels                  | ⬜ Not Started                              |
+| Comments                | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
+| Labels                  | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Notifications           | ⬜ Not Started                              |
 | Activity                | ⬜ Not Started                              |
 | Real-Time Collaboration | ⬜ Not Started                              |
@@ -2169,42 +2180,46 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 11 — Comments
 
+> Status update: Phase 11 is **Implemented and Verified (`🔵`)**. Comments integrate with Phase 5 `authorizeComment` & `evaluateCommentPolicy` (author-only content edits, author or board-admin deletion moderation, viewer read-only blocking), card `commentCount` hydration, card move `listId` sync, card/list/board/org cascades, `CardCommentsSection` inside `CardDetailModal`, Supertest + live MongoDB 8 + RTL tests, and manual live browser E2E verification.
+
 ## Backend
 
-* [ ] Comment model
-* [ ] Create comment
-* [ ] List comments
-* [ ] Update comment
-* [ ] Delete comment
-* [ ] Comment authorization
+* [x] Comment model
+* [x] Create comment
+* [x] List comments
+* [x] Update comment
+* [x] Delete comment
+* [x] Comment authorization
 
 ## Frontend
 
-* [ ] Comment list
-* [ ] Comment editor
-* [ ] Create comment
-* [ ] Edit comment
-* [ ] Delete comment
+* [x] Comment list
+* [x] Comment editor
+* [x] Create comment
+* [x] Edit comment
+* [x] Delete comment
 
 ## Tests
 
-* [ ] Comment CRUD
-* [ ] Comment ownership
-* [ ] Comment authorization
+* [x] Comment CRUD
+* [x] Comment ownership
+* [x] Comment authorization
 
 ---
 
 # Phase 12 — Labels
 
-* [ ] Label model
-* [ ] Create label
-* [ ] Update label
-* [ ] Delete label
-* [ ] Assign label
-* [ ] Remove label
-* [ ] Label UI
-* [ ] Label authorization
-* [ ] Label tests
+> Status update: Phase 12 is **Implemented and Verified (`🔵`)**. Labels enforce case-insensitive unique `{ boardId, normalizedName }` constraints on MongoDB 8, cross-board label IDOR guards, atomic/compensated `$pull` detachment on deletion, `CardDetailDto.labels` hydration, board-wide label filtering & chips (`BoardLabelsManager`, `CardLabelPicker`, `CardItem`), Supertest + live MongoDB 8 + RTL tests, and manual live browser E2E verification.
+
+* [x] Label model
+* [x] Create label
+* [x] Update label
+* [x] Delete label
+* [x] Assign label
+* [x] Remove label
+* [x] Label UI
+* [x] Label authorization
+* [x] Label tests
 
 ---
 
@@ -2599,6 +2614,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Lists CRUD, two-phase reorder, standalone MongoDB rollback/concurrency guards, viewer/org-removal guards, and manual live browser-to-API-to-MongoDB E2E flow on updated `.lists-track` UI (no CI browser E2E runner yet) | 🔵 |
 | 2026-12-04 | Phase 10     | Implemented Cards vertical feature (`CardModel`, `MongooseCardRepository` with two-phase same-list/cross-list moves & rollback guards, `CardService`/routes reusing Phase 5 authz + list/board/org/member cascades, frontend `features/cards/` + `CardDetailModal`, RTL + integration suites) | 🟢 |
 | 2026-12-04 | Verification | Verified Cards CRUD, two-phase ordering, cross-list move rollback & barrier concurrency tests, cascades, viewer/assignee guards against live MongoDB 8, and manual live browser-to-API-to-MongoDB E2E flow (automated CI browser E2E pending) | 🔵 |
+| 2026-12-04 | Phase 11–12  | Sprint A fast-track: implemented Comments (`CommentModel`, `MongooseCommentRepository`, author/admin policy wiring, card move/delete cascades, `CardCommentsSection`) and Labels (`LabelModel` with unique per-board normalized name, `$pull` detach cascade, cross-board IDOR guards, `BoardLabelsManager`, `CardLabelPicker`, card chips & filtering) | 🟢 |
+| 2026-12-04 | Verification | Verified Comments & Labels HTTP/authz/cascade suites, live MongoDB 8 concurrent uniqueness/detachment/failure-injection checks, frontend RTL suites, and manual live browser-to-API-to-MongoDB E2E flow | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2606,7 +2623,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), backend organization members (Phase 7), backend boards & board members (Phase 8), backend & frontend lists (Phase 9), and backend & frontend cards (Phase 10) are verified against automated test suites and live `mongo:8` integration runs (including manual live browser-to-API-to-MongoDB verification for Lists and Cards). The next implementation stage is Phase 11 (Comments), alongside automated CI browser E2E coverage in Phase 17.
+Phases 3–12 (Auth, Authorization, Organizations, Members, Boards, Lists, Cards, Comments, and Labels) are implemented and verified against automated Vitest/Supertest/RTL suites and live `mongo:8` integration runs, including manual live browser-to-API-to-MongoDB verification for Lists, Cards, Comments, and Labels. The next fast-track milestone is **Sprint B: Phase 13 (Activity) + Phase 14 (Notifications)**, followed by **Sprint C: Phase 15 (Real-Time Collaboration)** and automated CI browser E2E in Phase 17.
 
 ```text
 Current Focus
@@ -2618,7 +2635,7 @@ Current Focus
 │   └── Implemented; dedicated live browser-to-API/MongoDB acceptance checks remain
 │
 ├── Phase 5 — Authorization
-│   └── Verified against live HTTP API + MongoDB 8 (Phases 6–10 wired; Phase 11+ pending)
+│   └── Verified against live HTTP API + MongoDB 8 (Phases 6–12 wired)
 │
 ├── Phase 6 — Organizations
 │   └── Backend + live MongoDB 8 verified; frontend implemented (dedicated live browser E2E pending)
@@ -2633,10 +2650,16 @@ Current Focus
 │   └── Verified (backend + live MongoDB 8 + manual live browser E2E verified; automated CI browser E2E pending)
 │
 ├── Phase 10 — Cards
-│   └── Verified (backend + live MongoDB 8 + cross-phase + manual live browser E2E verified; Card activity deferred to Phase 14; CI browser E2E pending)
+│   └── Verified (backend + live MongoDB 8 + cross-phase + manual live browser E2E verified; Card activity deferred to Phase 13; CI browser E2E pending)
 │
-└── Phase 11 — Comments
-    └── Next planned implementation phase
+├── Phase 11 — Comments
+│   └── Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI browser E2E pending)
+│
+├── Phase 12 — Labels
+│   └── Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI browser E2E pending)
+│
+└── Sprint B: Phases 13–14 (Activity & Notifications)
+    └── Next fast-track implementation sprint
 ```
 
 ## Known Limitations & Operational Assumptions
