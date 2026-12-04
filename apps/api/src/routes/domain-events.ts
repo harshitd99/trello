@@ -1,8 +1,15 @@
 import type { Logger } from 'pino';
-import type { ActivityEntityType, ActivityType, NotificationType } from '@trello/types';
+import type {
+  ActivityDto,
+  ActivityEntityType,
+  ActivityType,
+  Notification,
+  NotificationType,
+} from '@trello/types';
 import type { ActivityService } from '../modules/activity/activity.service.js';
 import type { CreateNotificationRecordInput } from '../modules/notifications/notification.repository.js';
 import type { NotificationService } from '../modules/notifications/notification.service.js';
+import type { RealtimeDomainDetail, RealtimeGateway } from '../realtime/realtime.gateway.js';
 
 export interface DomainEventNotificationIntent {
   recipientIds: readonly string[];
@@ -23,6 +30,8 @@ export interface DomainEventPayload {
   summary: string;
   metadata?: Record<string, unknown>;
   notifications?: readonly DomainEventNotificationIntent[];
+  skipActivity?: boolean;
+  realtime?: RealtimeDomainDetail;
 }
 
 export type DomainEventHandler = (event: DomainEventPayload) => Promise<void>;
@@ -30,17 +39,19 @@ export type DomainEventHandler = (event: DomainEventPayload) => Promise<void>;
 export interface CreateDomainEventHandlerOptions {
   activityService?: ActivityService;
   notificationService?: NotificationService;
+  realtimeGateway?: RealtimeGateway;
   logger?: Logger;
 }
 
 export function createDomainEventHandler(
   options: CreateDomainEventHandlerOptions,
 ): DomainEventHandler {
-  const { activityService, notificationService, logger } = options;
+  const { activityService, notificationService, realtimeGateway, logger } = options;
 
   return async (event: DomainEventPayload): Promise<void> => {
-    if (activityService) {
-      await activityService.recordActivity({
+    let recordedActivity: ActivityDto | null = null;
+    if (activityService && !event.skipActivity) {
+      recordedActivity = await activityService.recordActivity({
         organizationId: event.organizationId,
         boardId: event.boardId ?? null,
         listId: event.listId ?? null,
@@ -54,6 +65,7 @@ export function createDomainEventHandler(
       });
     }
 
+    let dispatchedNotifications: Notification[] = [];
     if (notificationService && event.notifications && event.notifications.length > 0) {
       const inputs: CreateNotificationRecordInput[] = [];
       for (const intent of event.notifications) {
@@ -73,10 +85,26 @@ export function createDomainEventHandler(
 
       if (inputs.length > 0) {
         try {
-          await notificationService.dispatchNotifications(inputs);
+          dispatchedNotifications = await notificationService.dispatchNotifications(inputs);
         } catch (error) {
           logger?.warn({ err: error, type: event.type }, 'Domain notification dispatch failed');
         }
+      }
+    }
+
+    if (realtimeGateway) {
+      try {
+        realtimeGateway.publish({
+          actorId: event.actorId,
+          organizationId: event.organizationId,
+          boardId: event.boardId ?? null,
+          timestamp: recordedActivity?.createdAt ?? new Date().toISOString(),
+          detail: event.realtime,
+          activity: recordedActivity,
+          notifications: dispatchedNotifications,
+        });
+      } catch (error) {
+        logger?.warn({ err: error, type: event.type }, 'Realtime broadcast failed');
       }
     }
   };

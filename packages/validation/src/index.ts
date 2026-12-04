@@ -8,3 +8,4 @@ export * from './label.js';
 export * from './list.js';
 export * from './notification.js';
 export * from './organization.js';
+export * from './socket.js';

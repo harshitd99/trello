@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Express } from 'express';
 import type { Logger } from 'pino';
-import { createApp } from './app.js';
+import { createAppWithRuntime } from './app.js';
 import {
   createLogger,
   EnvValidationError,
@@ -17,6 +17,11 @@ import {
   type ConnectDatabaseOptions,
   type DisconnectDatabaseOptions,
 } from './database/index.js';
+import {
+  createRealtimeGateway,
+  createRealtimeServer,
+  type RealtimeServerHandle,
+} from './realtime/index.js';
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10000;
 
@@ -32,6 +37,7 @@ export interface StartServerOptions {
 export interface StartedServer {
   app: Express;
   server: Server;
+  realtime: RealtimeServerHandle;
   config: AppConfig;
   logger: Logger;
   shutdown: (signal?: string) => Promise<void>;
@@ -91,17 +97,28 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     logger,
   });
 
-  const app = createApp({
+  const realtimeGateway = createRealtimeGateway();
+  const { app, authService, authorizationService } = createAppWithRuntime({
     config,
     logger,
     checkDatabaseReadiness: options.checkDatabaseReadiness,
+    realtimeGateway,
   });
 
   const server = createServer(app);
+  const realtime = createRealtimeServer({
+    server,
+    config,
+    logger,
+    authService,
+    authorizationService,
+    realtimeGateway,
+  });
 
   try {
     await listenServer(server, config.server.port, config.server.host);
   } catch (error) {
+    await realtime.close().catch(() => undefined);
     await disconnectDb({ logger }).catch(() => undefined);
     throw error;
   }
@@ -126,10 +143,18 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
       logger.info({ signal }, 'Graceful shutdown initiated');
 
       let closeError: unknown;
+      server.closeIdleConnections?.();
+      try {
+        await realtime.close();
+      } catch (error) {
+        closeError = error;
+        logger.error({ err: error }, 'Error closing Socket.IO server');
+      }
+
       try {
         await closeHttpServer(server, shutdownTimeoutMs);
       } catch (error) {
-        closeError = error;
+        closeError ??= error;
         logger.error({ err: error }, 'Error closing HTTP server');
       }
 
@@ -152,6 +177,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   return {
     app,
     server,
+    realtime,
     config,
     logger,
     shutdown,

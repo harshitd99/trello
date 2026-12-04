@@ -231,6 +231,10 @@ export class BoardService {
           name: input.name,
           isArchived: input.isArchived,
         },
+        realtime: {
+          event: 'board:updated',
+          board: updated,
+        },
       });
     }
 
@@ -284,6 +288,20 @@ export class BoardService {
       },
       'Board deleted',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'board.updated',
+        skipActivity: true,
+        actorId: context.actor.id,
+        organizationId: deleted.board.organizationId,
+        boardId: deleted.board.id,
+        entityType: 'board',
+        entityId: deleted.board.id,
+        summary: `Deleted board "${deleted.board.name}"`,
+        realtime: { event: 'board:deleted' },
+      });
+    }
 
     return {
       deleted: true,
@@ -407,6 +425,10 @@ export class BoardService {
         entityId: created.id,
         summary: `Added ${targetUser.name} to board "${board.name}"`,
         metadata: { targetUserId: targetUser.id, role: created.role },
+        realtime: {
+          event: 'board:member_added',
+          member: created,
+        },
         notifications: [
           {
             recipientIds: [targetUser.id],
@@ -516,6 +538,23 @@ export class BoardService {
       'Board member role updated',
     );
 
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'board_member.added',
+        skipActivity: true,
+        actorId: context.actor.id,
+        organizationId: board.organizationId,
+        boardId: board.id,
+        entityType: 'board_member',
+        entityId: updated.id,
+        summary: `Updated member role on board "${board.name}"`,
+        realtime: {
+          event: 'board:member_updated',
+          member: updated,
+        },
+      });
+    }
+
     return updated;
   }
 
@@ -594,6 +633,11 @@ export class BoardService {
         entityId: removed.id,
         summary: `Removed member from board "${board.name}"`,
         metadata: { targetUserId: removed.userId },
+        realtime: {
+          event: 'board:member_removed',
+          memberId: removed.id,
+          userId: removed.userId,
+        },
       });
     }
 

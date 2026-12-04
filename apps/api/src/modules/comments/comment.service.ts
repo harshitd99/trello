@@ -102,6 +102,10 @@ export class CommentService {
         entityId: created.id,
         summary: `Commented on card "${card.title}"`,
         metadata: { cardTitle: card.title },
+        realtime: {
+          event: 'comment:created',
+          comment: created,
+        },
         notifications:
           card.assigneeIds.length > 0
             ? [
@@ -159,6 +163,10 @@ export class CommentService {
         entityType: 'comment',
         entityId: updated.id,
         summary: 'Edited a comment',
+        realtime: {
+          event: 'comment:updated',
+          comment: updated,
+        },
       });
     }
 
@@ -204,6 +212,11 @@ export class CommentService {
         entityType: 'comment',
         entityId: deleted.comment.id,
         summary: 'Deleted a comment',
+        realtime: {
+          event: 'comment:deleted',
+          commentId: deleted.comment.id,
+          cardId: deleted.comment.cardId,
+        },
       });
     }
 

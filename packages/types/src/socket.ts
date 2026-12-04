@@ -1,3 +1,4 @@
+import type { ActivityDto } from './activity.js';
 import type { ApiError } from './api.js';
 import type { Board, BoardMemberDto } from './board.js';
 import type { Card } from './card.js';
@@ -5,6 +6,7 @@ import type { CommentDto } from './comment.js';
 import type { ID, ISODateString } from './common.js';
 import type { Label } from './label.js';
 import type { List } from './list.js';
+import type { Notification } from './notification.js';
 import type { UserSummary } from './user.js';
 
 export type BoardRoom = `board:${ID}`;
@@ -77,6 +79,15 @@ export interface ServerToClientEvents {
   'presence:state': (payload: { boardId: ID; users: BoardPresenceUser[] }) => void;
   'presence:joined': (payload: { boardId: ID; user: BoardPresenceUser }) => void;
   'presence:left': (payload: { boardId: ID; userId: ID }) => void;
+
+  'activity:created': (payload: { activity: ActivityDto }) => void;
+  'notification:created': (payload: { notification: Notification }) => void;
+  'organization:member_removed': (payload: {
+    organizationId: ID;
+    userId: ID;
+    actorId: ID;
+    timestamp: ISODateString;
+  }) => void;
 
   'socket:error': (payload: ApiError) => void;
 }

@@ -48,6 +48,8 @@ import {
   type OrganizationModuleOptions,
 } from '../modules/organizations/index.js';
 import { createDomainEventHandler } from './domain-events.js';
+import type { RealtimeGateway } from '../realtime/index.js';
+import type { AuthService } from '../modules/auth/auth.service.js';
 import { createHealthRouter } from './health.routes.js';
 
 export {
@@ -73,12 +75,21 @@ export interface RegisterRoutesOptions {
   activity?: ActivityModuleOptions;
   notifications?: NotificationModuleOptions;
   authorizationService?: AuthorizationService;
+  realtimeGateway?: RealtimeGateway;
+}
+
+export interface RegisteredRoutesRuntime {
+  authService: AuthService;
+  authorizationService: AuthorizationService;
 }
 
 /**
  * Registers HTTP routes on the Express application.
  */
-export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}): void {
+export function registerRoutes(
+  app: Express,
+  options: RegisterRoutesOptions = {},
+): RegisteredRoutesRuntime {
   const config = options.config ?? initializeConfig();
   const healthRouter = createHealthRouter({
     checkDatabaseReadiness: options.checkDatabaseReadiness,
@@ -245,12 +256,13 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   });
 
   const onDomainEvent =
-    canTrackActivity || canTrackNotifications
+    canTrackActivity || canTrackNotifications || Boolean(options.realtimeGateway)
       ? createDomainEventHandler({
           activityService: canTrackActivity ? activityModule.activityService : undefined,
           notificationService: canTrackNotifications
             ? notificationModule.notificationService
             : undefined,
+          realtimeGateway: options.realtimeGateway,
           logger: options.logger,
         })
       : undefined;
@@ -492,4 +504,9 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   app.use('/api/v1/comments', commentModule.commentsRouter);
   app.use('/api/v1/labels', labelModule.labelsRouter);
   app.use('/api/v1/notifications', notificationModule.router);
+
+  return {
+    authService: authModule.authService,
+    authorizationService,
+  };
 }

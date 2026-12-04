@@ -105,6 +105,10 @@ export class LabelService {
         entityId: created.id,
         summary: `Created label "${created.name}"`,
         metadata: { name: created.name, color: created.color },
+        realtime: {
+          event: 'label:created',
+          label: created,
+        },
       });
     }
 
@@ -159,6 +163,10 @@ export class LabelService {
         entityId: updated.id,
         summary: `Updated label "${updated.name}"`,
         metadata: { name: updated.name, color: updated.color },
+        realtime: {
+          event: 'label:updated',
+          label: updated,
+        },
       });
     }
 
@@ -227,6 +235,10 @@ export class LabelService {
         entityId: deleted.label.id,
         summary: `Deleted label "${deleted.label.name}"`,
         metadata: { name: deleted.label.name },
+        realtime: {
+          event: 'label:deleted',
+          labelId: deleted.label.id,
+        },
       });
     }
 
@@ -294,6 +306,11 @@ export class LabelService {
         entityId: updated.id,
         summary: `Added label "${label.name}" to card "${updated.title}"`,
         metadata: { labelId: label.id, labelName: label.name },
+        realtime: {
+          event: 'card:label_added',
+          cardId: updated.id,
+          labelId: label.id,
+        },
       });
     }
 
@@ -354,6 +371,11 @@ export class LabelService {
         entityId: updated.id,
         summary: `Removed label${label ? ` "${label.name}"` : ''} from card "${updated.title}"`,
         metadata: { labelId },
+        realtime: {
+          event: 'card:label_removed',
+          cardId: updated.id,
+          labelId,
+        },
       });
     }
 

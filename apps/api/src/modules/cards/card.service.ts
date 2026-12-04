@@ -171,6 +171,10 @@ export class CardService {
         entityId: created.card.id,
         summary: `Created card "${created.card.title}"`,
         metadata: { title: created.card.title, position: created.card.position },
+        realtime: {
+          event: 'card:created',
+          card: created.card,
+        },
         notifications:
           created.card.assigneeIds.length > 0
             ? [
@@ -251,6 +255,10 @@ export class CardService {
           isArchived: input.isArchived,
           assigneeIds: assigneesEdited ? updated.card.assigneeIds : undefined,
         },
+        realtime: {
+          event: 'card:updated',
+          card: updated.card,
+        },
         notifications:
           addedAssignees.length > 0
             ? [
@@ -323,7 +331,7 @@ export class CardService {
     );
 
     if (this.onDomainEvent) {
-      const fromListId = context.card?.listId;
+      const fromListId = context.card?.listId ?? moved.card.listId;
       await this.onDomainEvent({
         type: 'card.moved',
         actorId: context.actor.id,
@@ -335,6 +343,13 @@ export class CardService {
         entityId: moved.card.id,
         summary: `Moved card "${moved.card.title}"`,
         metadata: {
+          fromListId,
+          toListId: moved.card.listId,
+          position: moved.card.position,
+        },
+        realtime: {
+          event: 'card:moved',
+          cardId: moved.card.id,
           fromListId,
           toListId: moved.card.listId,
           position: moved.card.position,
@@ -416,6 +431,11 @@ export class CardService {
         entityId: deleted.card.id,
         summary: `Deleted card "${deleted.card.title}"`,
         metadata: { title: deleted.card.title, listId: deleted.card.listId },
+        realtime: {
+          event: 'card:deleted',
+          cardId: deleted.card.id,
+          listId: deleted.card.listId,
+        },
       });
     }
 

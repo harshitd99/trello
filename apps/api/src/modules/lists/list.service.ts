@@ -123,6 +123,10 @@ export class ListService {
         entityId: created.list.id,
         summary: `Created list "${created.list.name}"`,
         metadata: { name: created.list.name, position: created.list.position },
+        realtime: {
+          event: 'list:created',
+          list: created.list,
+        },
       });
     }
 
@@ -178,6 +182,10 @@ export class ListService {
           position: input.position,
           isArchived: input.isArchived,
         },
+        realtime: {
+          event: 'list:updated',
+          list: updated.list,
+        },
       });
     }
 
@@ -230,6 +238,10 @@ export class ListService {
         entityId: context.boardId!,
         summary: `Reordered ${result.lists.length} lists`,
         metadata: { listIds: input.listIds },
+        realtime: {
+          event: 'list:reordered',
+          listIds: input.listIds,
+        },
       });
     }
 
@@ -293,6 +305,10 @@ export class ListService {
         entityId: deleted.list.id,
         summary: `Deleted list "${deleted.list.name}"`,
         metadata: { name: deleted.list.name },
+        realtime: {
+          event: 'list:deleted',
+          listId: deleted.list.id,
+        },
       });
     }
 

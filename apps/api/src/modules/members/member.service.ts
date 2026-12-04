@@ -366,6 +366,10 @@ export class MemberService {
         entityId: removed.id,
         summary: 'Removed organization member',
         metadata: { targetUserId: removed.userId },
+        realtime: {
+          event: 'organization:member_removed',
+          userId: removed.userId,
+        },
       });
     }
 
