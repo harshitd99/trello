@@ -11,12 +11,14 @@ import {
 } from '../../authorization/index.js';
 import { createSilentLogger } from '../../config/logger.js';
 import { AppError } from '../../utils/errors.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import type { CommentRepository } from './comment.repository.js';
 
 export interface CommentServiceDependencies {
   commentRepository: CommentRepository;
   authorizationService: AuthorizationService;
   logger?: Logger;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface DeleteCommentResult {
@@ -35,11 +37,13 @@ export class CommentService {
   private readonly commentRepository: CommentRepository;
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
+  private readonly onDomainEvent?: DomainEventHandler;
 
   constructor(deps: CommentServiceDependencies) {
     this.commentRepository = deps.commentRepository;
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
+    this.onDomainEvent = deps.onDomainEvent;
   }
 
   async listComments(
@@ -86,6 +90,32 @@ export class CommentService {
       'Comment created',
     );
 
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'comment.created',
+        actorId: context.actor.id,
+        organizationId: created.organizationId,
+        boardId: created.boardId,
+        listId: created.listId,
+        cardId: created.cardId,
+        entityType: 'comment',
+        entityId: created.id,
+        summary: `Commented on card "${card.title}"`,
+        metadata: { cardTitle: card.title },
+        notifications:
+          card.assigneeIds.length > 0
+            ? [
+                {
+                  recipientIds: card.assigneeIds,
+                  type: 'card_commented',
+                  title: 'New comment on card',
+                  message: `New comment on card "${card.title}"`,
+                },
+              ]
+            : undefined,
+      });
+    }
+
     return created;
   }
 
@@ -118,6 +148,20 @@ export class CommentService {
       'Comment updated',
     );
 
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'comment.updated',
+        actorId: context.actor.id,
+        organizationId: updated.organizationId,
+        boardId: updated.boardId,
+        listId: updated.listId,
+        cardId: updated.cardId,
+        entityType: 'comment',
+        entityId: updated.id,
+        summary: 'Edited a comment',
+      });
+    }
+
     return updated;
   }
 
@@ -148,6 +192,20 @@ export class CommentService {
       },
       'Comment deleted',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'comment.deleted',
+        actorId: context.actor.id,
+        organizationId: deleted.comment.organizationId,
+        boardId: deleted.comment.boardId,
+        listId: deleted.comment.listId,
+        cardId: deleted.comment.cardId,
+        entityType: 'comment',
+        entityId: deleted.comment.id,
+        summary: 'Deleted a comment',
+      });
+    }
 
     return {
       deleted: true,

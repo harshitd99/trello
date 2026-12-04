@@ -9,6 +9,7 @@ import {
 } from '@trello/validation';
 import { authorizeComment, AuthorizationService, PERMISSIONS } from '../../authorization/index.js';
 import { validateRequest } from '../../middleware/index.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import {
   MongooseBoardMembershipRepository,
   MongooseBoardRepository,
@@ -37,6 +38,7 @@ export interface CommentModuleOptions {
   organizationMembershipRepository?: OrganizationMembershipRepository;
   authorizationService?: AuthorizationService;
   commentService?: CommentService;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface CreateCommentRouterOptions extends CommentModuleOptions {
@@ -98,6 +100,7 @@ export function createCommentModule(options: CreateCommentRouterOptions): Commen
       commentRepository,
       authorizationService,
       logger: options.logger,
+      onDomainEvent: options.onDomainEvent,
     });
 
   const controller = new CommentController(commentService);

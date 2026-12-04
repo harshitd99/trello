@@ -15,6 +15,7 @@ import {
   PERMISSIONS,
 } from '../../authorization/index.js';
 import { validateRequest } from '../../middleware/index.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import {
   MongooseBoardMembershipRepository,
   MongooseBoardRepository,
@@ -44,6 +45,7 @@ export interface LabelModuleOptions {
   authorizationService?: AuthorizationService;
   labelService?: LabelService;
   onLabelDeleted?: (boardId: string, labelId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface CreateLabelRouterOptions extends LabelModuleOptions {
@@ -107,6 +109,7 @@ export function createLabelModule(options: CreateLabelRouterOptions): LabelRoute
       authorizationService,
       logger: options.logger,
       onLabelDeleted: options.onLabelDeleted,
+      onDomainEvent: options.onDomainEvent,
     });
 
   const controller = new LabelController(labelService);

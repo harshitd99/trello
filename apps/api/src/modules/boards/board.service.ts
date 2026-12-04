@@ -20,6 +20,7 @@ import {
 } from '../../authorization/index.js';
 import { createSilentLogger } from '../../config/logger.js';
 import { AppError } from '../../utils/errors.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import type { OrganizationMembershipRepository } from '../organizations/organization-membership.repository.js';
 import type { OrganizationRepository } from '../organizations/organization.repository.js';
 import type { UserRepository } from '../users/user.repository.js';
@@ -35,6 +36,7 @@ export interface BoardServiceDependencies {
   authorizationService: AuthorizationService;
   logger?: Logger;
   onBoardDeleted?: (boardId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface DeleteBoardResult {
@@ -74,6 +76,7 @@ export class BoardService {
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
   private readonly onBoardDeleted?: (boardId: string) => Promise<unknown>;
+  private readonly onDomainEvent?: DomainEventHandler;
 
   constructor(deps: BoardServiceDependencies) {
     this.boardRepository = deps.boardRepository;
@@ -84,6 +87,7 @@ export class BoardService {
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
     this.onBoardDeleted = deps.onBoardDeleted;
+    this.onDomainEvent = deps.onDomainEvent;
   }
 
   async createBoard(
@@ -120,6 +124,19 @@ export class BoardService {
       },
       'Board created with creator admin membership',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'board.created',
+        actorId: context.actor.id,
+        organizationId: created.board.organizationId,
+        boardId: created.board.id,
+        entityType: 'board',
+        entityId: created.board.id,
+        summary: `Created board "${created.board.name}"`,
+        metadata: { name: created.board.name },
+      });
+    }
 
     return {
       ...created.board,
@@ -200,6 +217,22 @@ export class BoardService {
       },
       'Board updated',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'board.updated',
+        actorId: context.actor.id,
+        organizationId: updated.organizationId,
+        boardId: updated.id,
+        entityType: 'board',
+        entityId: updated.id,
+        summary: `Updated board "${updated.name}"`,
+        metadata: {
+          name: input.name,
+          isArchived: input.isArchived,
+        },
+      });
+    }
 
     return {
       ...updated,
@@ -363,6 +396,27 @@ export class BoardService {
       },
       'Board member added',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'board_member.added',
+        actorId: context.actor.id,
+        organizationId: board.organizationId,
+        boardId: board.id,
+        entityType: 'board_member',
+        entityId: created.id,
+        summary: `Added ${targetUser.name} to board "${board.name}"`,
+        metadata: { targetUserId: targetUser.id, role: created.role },
+        notifications: [
+          {
+            recipientIds: [targetUser.id],
+            type: 'board_member_added',
+            title: 'Added to board',
+            message: `You were added to board "${board.name}" as ${created.role}`,
+          },
+        ],
+      });
+    }
 
     return created;
   }
@@ -529,6 +583,19 @@ export class BoardService {
       },
       'Board member removed',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'board_member.removed',
+        actorId: context.actor.id,
+        organizationId: removed.organizationId,
+        boardId: removed.boardId,
+        entityType: 'board_member',
+        entityId: removed.id,
+        summary: `Removed member from board "${board.name}"`,
+        metadata: { targetUserId: removed.userId },
+      });
+    }
 
     return {
       deleted: true,

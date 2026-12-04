@@ -12,6 +12,7 @@ import {
   notFoundMiddleware,
   type RateLimitMiddlewareOptions,
 } from './middleware/index.js';
+import type { ActivityModuleOptions } from './modules/activity/index.js';
 import type { AuthModuleOptions } from './modules/auth/index.js';
 import type { BoardModuleOptions } from './modules/boards/index.js';
 import type { CardModuleOptions } from './modules/cards/index.js';
@@ -19,6 +20,7 @@ import type { CommentModuleOptions } from './modules/comments/index.js';
 import type { LabelModuleOptions } from './modules/labels/index.js';
 import type { ListModuleOptions } from './modules/lists/index.js';
 import type { MemberModuleOptions } from './modules/members/index.js';
+import type { NotificationModuleOptions } from './modules/notifications/index.js';
 import type { OrganizationModuleOptions } from './modules/organizations/index.js';
 import { registerRoutes } from './routes/index.js';
 
@@ -36,6 +38,8 @@ export interface CreateAppOptions {
   cards?: CardModuleOptions;
   comments?: CommentModuleOptions;
   labels?: LabelModuleOptions;
+  activity?: ActivityModuleOptions;
+  notifications?: NotificationModuleOptions;
   authorizationService?: AuthorizationService;
   trustProxy?: boolean | number | string;
 }
@@ -72,6 +76,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
     cards: options.cards,
     comments: options.comments,
     labels: options.labels,
+    activity: options.activity,
+    notifications: options.notifications,
     authorizationService: options.authorizationService,
   });
 

@@ -10,6 +10,7 @@ import {
 } from '../../authorization/index.js';
 import { createSilentLogger } from '../../config/logger.js';
 import { AppError } from '../../utils/errors.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import type { CardRepository } from '../cards/card.repository.js';
 import type { LabelRepository } from './label.repository.js';
 
@@ -22,6 +23,7 @@ export interface LabelServiceDependencies {
   authorizationService: AuthorizationService;
   logger?: Logger;
   onLabelDeleted?: (boardId: string, labelId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface DeleteLabelResult {
@@ -42,6 +44,7 @@ export class LabelService {
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
   private readonly onLabelDeleted?: (boardId: string, labelId: string) => Promise<unknown>;
+  private readonly onDomainEvent?: DomainEventHandler;
 
   constructor(deps: LabelServiceDependencies) {
     this.labelRepository = deps.labelRepository;
@@ -49,6 +52,7 @@ export class LabelService {
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
     this.onLabelDeleted = deps.onLabelDeleted;
+    this.onDomainEvent = deps.onDomainEvent;
   }
 
   async listBoardLabels(
@@ -91,6 +95,19 @@ export class LabelService {
       'Label created',
     );
 
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'label.created',
+        actorId: context.actor.id,
+        organizationId: created.organizationId,
+        boardId: created.boardId,
+        entityType: 'label',
+        entityId: created.id,
+        summary: `Created label "${created.name}"`,
+        metadata: { name: created.name, color: created.color },
+      });
+    }
+
     return created;
   }
 
@@ -131,6 +148,19 @@ export class LabelService {
       },
       'Label updated',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'label.updated',
+        actorId: context.actor.id,
+        organizationId: updated.organizationId,
+        boardId: updated.boardId,
+        entityType: 'label',
+        entityId: updated.id,
+        summary: `Updated label "${updated.name}"`,
+        metadata: { name: updated.name, color: updated.color },
+      });
+    }
 
     return updated;
   }
@@ -187,6 +217,19 @@ export class LabelService {
       'Label deleted',
     );
 
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'label.deleted',
+        actorId: context.actor.id,
+        organizationId: deleted.label.organizationId,
+        boardId: deleted.label.boardId,
+        entityType: 'label',
+        entityId: deleted.label.id,
+        summary: `Deleted label "${deleted.label.name}"`,
+        metadata: { name: deleted.label.name },
+      });
+    }
+
     return {
       deleted: true,
       id: deleted.label.id,
@@ -239,6 +282,21 @@ export class LabelService {
       'Label assigned to card',
     );
 
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'card.label_added',
+        actorId: context.actor.id,
+        organizationId: updated.organizationId,
+        boardId: updated.boardId,
+        listId: updated.listId,
+        cardId: updated.id,
+        entityType: 'card',
+        entityId: updated.id,
+        summary: `Added label "${label.name}" to card "${updated.title}"`,
+        metadata: { labelId: label.id, labelName: label.name },
+      });
+    }
+
     return updated;
   }
 
@@ -283,6 +341,21 @@ export class LabelService {
       },
       'Label removed from card',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'card.label_removed',
+        actorId: context.actor.id,
+        organizationId: updated.organizationId,
+        boardId: updated.boardId,
+        listId: updated.listId,
+        cardId: updated.id,
+        entityType: 'card',
+        entityId: updated.id,
+        summary: `Removed label${label ? ` "${label.name}"` : ''} from card "${updated.title}"`,
+        metadata: { labelId },
+      });
+    }
 
     return updated;
   }

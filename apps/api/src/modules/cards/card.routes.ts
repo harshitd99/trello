@@ -18,6 +18,7 @@ import {
   PERMISSIONS,
 } from '../../authorization/index.js';
 import { validateRequest } from '../../middleware/index.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import {
   MongooseBoardMembershipRepository,
   MongooseBoardRepository,
@@ -48,6 +49,7 @@ export interface CardModuleOptions {
   cardService?: CardService;
   onCardMoved?: (cardId: string, targetListId: string) => Promise<unknown>;
   onCardDeleted?: (cardId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface CreateCardRouterOptions extends CardModuleOptions {
@@ -111,6 +113,7 @@ export function createCardModule(options: CreateCardRouterOptions): CardRouterBu
       logger: options.logger,
       onCardMoved: options.onCardMoved,
       onCardDeleted: options.onCardDeleted,
+      onDomainEvent: options.onDomainEvent,
     });
 
   const controller = new CardController(cardService);

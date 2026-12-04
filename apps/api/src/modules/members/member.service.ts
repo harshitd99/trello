@@ -25,6 +25,7 @@ import type {
   AssignableOrganizationRole,
   OrganizationMembershipRepository,
 } from '../organizations/organization-membership.repository.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import type { OrganizationRepository } from '../organizations/organization.repository.js';
 import type { UserRepository } from '../users/user.repository.js';
 
@@ -35,6 +36,7 @@ export interface MemberServiceDependencies {
   authorizationService: AuthorizationService;
   logger?: Logger;
   onMemberRemoved?: (organizationId: string, userId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface RemoveOrganizationMemberResult {
@@ -55,6 +57,7 @@ export class MemberService {
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
   private readonly onMemberRemoved?: (organizationId: string, userId: string) => Promise<unknown>;
+  private readonly onDomainEvent?: DomainEventHandler;
 
   constructor(deps: MemberServiceDependencies) {
     this.organizationRepository = deps.organizationRepository;
@@ -63,6 +66,7 @@ export class MemberService {
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
     this.onMemberRemoved = deps.onMemberRemoved;
+    this.onDomainEvent = deps.onDomainEvent;
   }
 
   async listMembers(
@@ -170,6 +174,26 @@ export class MemberService {
       },
       'Organization member added',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'member.added',
+        actorId: context.actor.id,
+        organizationId,
+        entityType: 'member',
+        entityId: created.id,
+        summary: `Added ${targetUser.name} to organization ${liveOrganization.name}`,
+        metadata: { targetUserId: targetUser.id, role: created.role },
+        notifications: [
+          {
+            recipientIds: [targetUser.id],
+            type: 'organization_member_added',
+            title: 'Added to organization',
+            message: `You were added to ${liveOrganization.name} as ${created.role}`,
+          },
+        ],
+      });
+    }
 
     return created;
   }
@@ -332,6 +356,18 @@ export class MemberService {
       },
       'Organization member removed',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'member.removed',
+        actorId: context.actor.id,
+        organizationId: removed.organizationId,
+        entityType: 'member',
+        entityId: removed.id,
+        summary: 'Removed organization member',
+        metadata: { targetUserId: removed.userId },
+      });
+    }
 
     return {
       deleted: true,

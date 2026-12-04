@@ -19,6 +19,7 @@ import {
   requireAuthenticatedUser,
 } from '../../authorization/index.js';
 import { validateRequest } from '../../middleware/index.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import {
   MongooseOrganizationMembershipRepository,
   MongooseOrganizationRepository,
@@ -43,6 +44,7 @@ export interface BoardModuleOptions {
   authorizationService?: AuthorizationService;
   boardService?: BoardService;
   onBoardDeleted?: (boardId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface CreateBoardRouterOptions extends BoardModuleOptions {
@@ -99,6 +101,7 @@ export function createBoardModule(options: CreateBoardRouterOptions): BoardRoute
       authorizationService,
       logger: options.logger,
       onBoardDeleted: options.onBoardDeleted,
+      onDomainEvent: options.onDomainEvent,
     });
 
   const controller = new BoardController(boardService);

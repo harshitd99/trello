@@ -17,6 +17,7 @@ import {
 } from '../../authorization/index.js';
 import { createSilentLogger } from '../../config/logger.js';
 import { AppError } from '../../utils/errors.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import type { LabelRepository } from '../labels/label.repository.js';
 import type { ListRepository } from '../lists/list.repository.js';
 import type { CardRepository } from './card.repository.js';
@@ -29,6 +30,7 @@ export interface CardServiceDependencies {
   logger?: Logger;
   onCardMoved?: (cardId: string, targetListId: string) => Promise<unknown>;
   onCardDeleted?: (cardId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface DeleteCardResult {
@@ -51,6 +53,7 @@ export class CardService {
   private readonly logger: Logger;
   private readonly onCardMoved?: (cardId: string, targetListId: string) => Promise<unknown>;
   private readonly onCardDeleted?: (cardId: string) => Promise<unknown>;
+  private readonly onDomainEvent?: DomainEventHandler;
 
   constructor(deps: CardServiceDependencies) {
     this.cardRepository = deps.cardRepository;
@@ -60,6 +63,7 @@ export class CardService {
     this.logger = deps.logger ?? createSilentLogger();
     this.onCardMoved = deps.onCardMoved;
     this.onCardDeleted = deps.onCardDeleted;
+    this.onDomainEvent = deps.onDomainEvent;
   }
 
   async listBoardCards(
@@ -155,6 +159,32 @@ export class CardService {
       'Card created',
     );
 
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'card.created',
+        actorId: context.actor.id,
+        organizationId: created.card.organizationId,
+        boardId: created.card.boardId,
+        listId: created.card.listId,
+        cardId: created.card.id,
+        entityType: 'card',
+        entityId: created.card.id,
+        summary: `Created card "${created.card.title}"`,
+        metadata: { title: created.card.title, position: created.card.position },
+        notifications:
+          created.card.assigneeIds.length > 0
+            ? [
+                {
+                  recipientIds: created.card.assigneeIds,
+                  type: 'card_assigned',
+                  title: 'Assigned to card',
+                  message: `You were assigned to card "${created.card.title}"`,
+                },
+              ]
+            : undefined,
+      });
+    }
+
     return created.card;
   }
 
@@ -198,6 +228,42 @@ export class CardService {
       },
       'Card updated',
     );
+
+    if (this.onDomainEvent) {
+      const previousAssignees = new Set(context.card?.assigneeIds ?? []);
+      const addedAssignees = updated.card.assigneeIds.filter((id) => !previousAssignees.has(id));
+      const assigneesEdited = input.assigneeIds !== undefined;
+
+      await this.onDomainEvent({
+        type: assigneesEdited ? 'card.assigned' : 'card.updated',
+        actorId: context.actor.id,
+        organizationId: updated.card.organizationId,
+        boardId: updated.card.boardId,
+        listId: updated.card.listId,
+        cardId: updated.card.id,
+        entityType: 'card',
+        entityId: updated.card.id,
+        summary: assigneesEdited
+          ? `Updated assignees on card "${updated.card.title}"`
+          : `Updated card "${updated.card.title}"`,
+        metadata: {
+          title: input.title,
+          isArchived: input.isArchived,
+          assigneeIds: assigneesEdited ? updated.card.assigneeIds : undefined,
+        },
+        notifications:
+          addedAssignees.length > 0
+            ? [
+                {
+                  recipientIds: addedAssignees,
+                  type: 'card_assigned',
+                  title: 'Assigned to card',
+                  message: `You were assigned to card "${updated.card.title}"`,
+                },
+              ]
+            : undefined,
+      });
+    }
 
     return updated.card;
   }
@@ -256,6 +322,37 @@ export class CardService {
       'Card moved',
     );
 
+    if (this.onDomainEvent) {
+      const fromListId = context.card?.listId;
+      await this.onDomainEvent({
+        type: 'card.moved',
+        actorId: context.actor.id,
+        organizationId: moved.card.organizationId,
+        boardId: moved.card.boardId,
+        listId: moved.card.listId,
+        cardId: moved.card.id,
+        entityType: 'card',
+        entityId: moved.card.id,
+        summary: `Moved card "${moved.card.title}"`,
+        metadata: {
+          fromListId,
+          toListId: moved.card.listId,
+          position: moved.card.position,
+        },
+        notifications:
+          moved.card.assigneeIds.length > 0
+            ? [
+                {
+                  recipientIds: moved.card.assigneeIds,
+                  type: 'card_moved',
+                  title: 'Card moved',
+                  message: `Card "${moved.card.title}" was moved`,
+                },
+              ]
+            : undefined,
+      });
+    }
+
     return moved.card;
   }
 
@@ -306,6 +403,21 @@ export class CardService {
       },
       'Card deleted',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'card.deleted',
+        actorId: context.actor.id,
+        organizationId: deleted.card.organizationId,
+        boardId: deleted.card.boardId,
+        listId: deleted.card.listId,
+        cardId: null,
+        entityType: 'card',
+        entityId: deleted.card.id,
+        summary: `Deleted card "${deleted.card.title}"`,
+        metadata: { title: deleted.card.title, listId: deleted.card.listId },
+      });
+    }
 
     return {
       deleted: true,

@@ -13,6 +13,7 @@ import {
   PERMISSIONS,
 } from '../../authorization/index.js';
 import { validateRequest } from '../../middleware/index.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import {
   MongooseOrganizationMembershipRepository,
   MongooseOrganizationRepository,
@@ -30,6 +31,7 @@ export interface MemberModuleOptions {
   authorizationService?: AuthorizationService;
   memberService?: MemberService;
   onMemberRemoved?: (organizationId: string, userId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface CreateMemberRouterOptions extends MemberModuleOptions {
@@ -77,6 +79,7 @@ export function createMemberModule(options: CreateMemberRouterOptions): MemberRo
       authorizationService,
       logger: options.logger,
       onMemberRemoved: options.onMemberRemoved,
+      onDomainEvent: options.onDomainEvent,
     });
 
   const controller = new MemberController(memberService);

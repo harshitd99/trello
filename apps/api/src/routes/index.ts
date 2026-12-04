@@ -3,6 +3,11 @@ import type { Logger } from 'pino';
 import { AuthorizationService } from '../authorization/index.js';
 import { initializeConfig, type AppConfig } from '../config/index.js';
 import type { RateLimitMiddlewareOptions } from '../middleware/index.js';
+import {
+  createActivityModule,
+  MongooseActivityRepository,
+  type ActivityModuleOptions,
+} from '../modules/activity/index.js';
 import { createAuthModule, type AuthModuleOptions } from '../modules/auth/index.js';
 import {
   createBoardModule,
@@ -32,11 +37,17 @@ import {
 } from '../modules/lists/index.js';
 import { createMemberModule, type MemberModuleOptions } from '../modules/members/index.js';
 import {
+  createNotificationModule,
+  MongooseNotificationRepository,
+  type NotificationModuleOptions,
+} from '../modules/notifications/index.js';
+import {
   createOrganizationModule,
   MongooseOrganizationMembershipRepository,
   MongooseOrganizationRepository,
   type OrganizationModuleOptions,
 } from '../modules/organizations/index.js';
+import { createDomainEventHandler } from './domain-events.js';
 import { createHealthRouter } from './health.routes.js';
 
 export {
@@ -59,6 +70,8 @@ export interface RegisterRoutesOptions {
   cards?: CardModuleOptions;
   comments?: CommentModuleOptions;
   labels?: LabelModuleOptions;
+  activity?: ActivityModuleOptions;
+  notifications?: NotificationModuleOptions;
   authorizationService?: AuthorizationService;
 }
 
@@ -170,6 +183,23 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   );
   const hasCustomListStore = Boolean(options.lists?.listRepository);
   const hasCustomCardStore = Boolean(options.cards?.cardRepository);
+  const hasCustomCommentStore = Boolean(options.comments?.commentRepository);
+  const hasCustomLabelStore = Boolean(options.labels?.labelRepository);
+
+  const usesOnlyCustomStores =
+    hasCustomOrgStore ||
+    hasCustomBoardStore ||
+    hasCustomListStore ||
+    hasCustomCardStore ||
+    hasCustomCommentStore ||
+    hasCustomLabelStore;
+
+  const activityRepository =
+    options.activity?.activityRepository ??
+    new MongooseActivityRepository({ logger: options.logger });
+
+  const notificationRepository =
+    options.notifications?.notificationRepository ?? new MongooseNotificationRepository();
 
   const canCascadeOrganizationBoards =
     Boolean(options.boards?.boardRepository) || !hasCustomOrgStore;
@@ -185,6 +215,45 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   const canCascadeComments =
     Boolean(options.comments?.commentRepository) ||
     (!hasCustomOrgStore && !hasCustomBoardStore && !hasCustomListStore && !hasCustomCardStore);
+  const canTrackActivity =
+    Boolean(options.activity?.activityRepository || options.activity?.activityService) ||
+    !usesOnlyCustomStores;
+  const canTrackNotifications =
+    Boolean(
+      options.notifications?.notificationRepository || options.notifications?.notificationService,
+    ) || !usesOnlyCustomStores;
+
+  const activityModule = createActivityModule({
+    ...options.activity,
+    authenticate: authModule.authenticate,
+    activityRepository,
+    organizationRepository,
+    organizationMembershipRepository,
+    boardRepository,
+    boardMembershipRepository,
+    listRepository,
+    cardRepository,
+    authorizationService,
+    logger: options.logger,
+  });
+
+  const notificationModule = createNotificationModule({
+    ...options.notifications,
+    authenticate: authModule.authenticate,
+    notificationRepository,
+    logger: options.logger,
+  });
+
+  const onDomainEvent =
+    canTrackActivity || canTrackNotifications
+      ? createDomainEventHandler({
+          activityService: canTrackActivity ? activityModule.activityService : undefined,
+          notificationService: canTrackNotifications
+            ? notificationModule.notificationService
+            : undefined,
+          logger: options.logger,
+        })
+      : undefined;
 
   const organizationModule = createOrganizationModule({
     ...options.organizations,
@@ -199,8 +268,16 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
       canCascadeLists ||
       canCascadeCards ||
       canCascadeLabels ||
-      canCascadeComments
+      canCascadeComments ||
+      canTrackActivity ||
+      canTrackNotifications
         ? async (organizationId) => {
+            if (canTrackNotifications && notificationRepository.deleteByOrganizationId) {
+              await notificationRepository.deleteByOrganizationId(organizationId);
+            }
+            if (canTrackActivity && activityRepository.deleteByOrganizationId) {
+              await activityRepository.deleteByOrganizationId(organizationId);
+            }
             if (canCascadeComments && commentRepository.deleteByOrganizationId) {
               await commentRepository.deleteByOrganizationId(organizationId);
             }
@@ -228,10 +305,12 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     userRepository,
     authorizationService,
     logger: options.logger,
+    onDomainEvent,
     onMemberRemoved:
       options.members?.onMemberRemoved ??
       ((canCleanupBoardMemberships && boardMembershipRepository.removeByOrganizationAndUser) ||
-      (canCascadeCards && cardRepository.removeAssigneeByOrganization)
+      (canCascadeCards && cardRepository.removeAssigneeByOrganization) ||
+      (canTrackNotifications && notificationRepository.deleteByOrganizationAndUser)
         ? async (organizationId, userId) => {
             if (
               canCleanupBoardMemberships &&
@@ -241,6 +320,9 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
             }
             if (canCascadeCards && cardRepository.removeAssigneeByOrganization) {
               await cardRepository.removeAssigneeByOrganization(organizationId, userId);
+            }
+            if (canTrackNotifications && notificationRepository.deleteByOrganizationAndUser) {
+              await notificationRepository.deleteByOrganizationAndUser(organizationId, userId);
             }
           }
         : undefined),
@@ -256,10 +338,22 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     userRepository,
     authorizationService,
     logger: options.logger,
+    onDomainEvent,
     onBoardDeleted:
       options.boards?.onBoardDeleted ??
-      (canCascadeLists || canCascadeCards || canCascadeLabels || canCascadeComments
+      (canCascadeLists ||
+      canCascadeCards ||
+      canCascadeLabels ||
+      canCascadeComments ||
+      canTrackActivity ||
+      canTrackNotifications
         ? async (boardId) => {
+            if (canTrackNotifications && notificationRepository.deleteByBoardId) {
+              await notificationRepository.deleteByBoardId(boardId);
+            }
+            if (canTrackActivity && activityRepository.deleteByBoardId) {
+              await activityRepository.deleteByBoardId(boardId);
+            }
             if (canCascadeComments && commentRepository.deleteByBoardId) {
               await commentRepository.deleteByBoardId(boardId);
             }
@@ -286,10 +380,14 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     organizationMembershipRepository,
     authorizationService,
     logger: options.logger,
+    onDomainEvent,
     onListDeleted:
       options.lists?.onListDeleted ??
-      (canCascadeCards || canCascadeComments
+      (canCascadeCards || canCascadeComments || canTrackActivity
         ? async (listId) => {
+            if (canTrackActivity && activityRepository.deleteByListId) {
+              await activityRepository.deleteByListId(listId);
+            }
             if (canCascadeComments && commentRepository.deleteByListId) {
               await commentRepository.deleteByListId(listId);
             }
@@ -313,6 +411,7 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     organizationMembershipRepository,
     authorizationService,
     logger: options.logger,
+    onDomainEvent,
     onCardMoved:
       options.cards?.onCardMoved ??
       (canCascadeComments && commentRepository.updateListIdByCardId
@@ -320,8 +419,18 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
         : undefined),
     onCardDeleted:
       options.cards?.onCardDeleted ??
-      (canCascadeComments && commentRepository.deleteByCardId
-        ? (cardId) => commentRepository.deleteByCardId!(cardId)
+      (canCascadeComments || canTrackNotifications || canTrackActivity
+        ? async (cardId) => {
+            if (canTrackNotifications && notificationRepository.deleteByCardId) {
+              await notificationRepository.deleteByCardId(cardId);
+            }
+            if (canTrackActivity && activityRepository.deleteByCardId) {
+              await activityRepository.deleteByCardId(cardId);
+            }
+            if (canCascadeComments && commentRepository.deleteByCardId) {
+              await commentRepository.deleteByCardId(cardId);
+            }
+          }
         : undefined),
   });
 
@@ -337,6 +446,7 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     organizationMembershipRepository,
     authorizationService,
     logger: options.logger,
+    onDomainEvent,
   });
 
   const labelModule = createLabelModule({
@@ -351,6 +461,7 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     organizationMembershipRepository,
     authorizationService,
     logger: options.logger,
+    onDomainEvent,
     onLabelDeleted:
       options.labels?.onLabelDeleted ??
       (canCascadeCards && cardRepository.removeLabelFromCards
@@ -363,15 +474,22 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   app.use('/api/v1/auth', authModule.router);
   app.use('/api/v1/organizations', organizationModule.router);
   app.use('/api/v1/organizations/:organizationId/members', memberModule.router);
+  app.use(
+    '/api/v1/organizations/:organizationId/activity',
+    activityModule.organizationActivityRouter,
+  );
   app.use('/api/v1/boards/:boardId/lists', listModule.boardListsRouter);
   app.use('/api/v1/boards/:boardId/cards', cardModule.boardCardsRouter);
   app.use('/api/v1/boards/:boardId/labels', labelModule.boardLabelsRouter);
+  app.use('/api/v1/boards/:boardId/activity', activityModule.boardActivityRouter);
   app.use('/api/v1/boards', boardModule.router);
   app.use('/api/v1/lists/:listId/cards', cardModule.listCardsRouter);
   app.use('/api/v1/lists', listModule.listsRouter);
   app.use('/api/v1/cards/:cardId/comments', commentModule.cardCommentsRouter);
   app.use('/api/v1/cards/:cardId/labels', labelModule.cardLabelsRouter);
+  app.use('/api/v1/cards/:cardId/activity', activityModule.cardActivityRouter);
   app.use('/api/v1/cards', cardModule.cardsRouter);
   app.use('/api/v1/comments', commentModule.commentsRouter);
   app.use('/api/v1/labels', labelModule.labelsRouter);
+  app.use('/api/v1/notifications', notificationModule.router);
 }

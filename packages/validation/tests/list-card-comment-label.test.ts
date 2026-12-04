@@ -11,11 +11,14 @@ import {
   createLabelBodySchema,
   createListBodySchema,
   labelIdParamsSchema,
+  listActivityQuerySchema,
   listCardParamsSchema,
   listCardsQuerySchema,
   listIdParamsSchema,
   listListsQuerySchema,
+  listNotificationsQuerySchema,
   moveCardBodySchema,
+  notificationIdParamsSchema,
   reorderListsBodySchema,
   updateCardBodySchema,
   updateCommentBodySchema,
@@ -145,5 +148,26 @@ describe('@trello/validation list, card, comment, and label schemas', () => {
     expect(() => createLabelBodySchema.parse({ name: 'Bug', color: 'red' })).toThrow();
     expect(() => updateLabelBodySchema.parse({})).toThrow(/At least one field must be provided/);
     expect(updateLabelBodySchema.parse({ color: '#10B981' })).toEqual({ color: '#10B981' });
+  });
+
+  it('validates activity and notification params and query schemas', () => {
+    expect(listActivityQuerySchema.parse({ page: '2', limit: '15' })).toEqual({
+      page: 2,
+      limit: 15,
+    });
+    expect(notificationIdParamsSchema.parse({ notificationId: CARD_ID })).toEqual({
+      notificationId: CARD_ID,
+    });
+    expect(() => notificationIdParamsSchema.parse({ notificationId: 'bad-id' })).toThrow();
+    expect(listNotificationsQuerySchema.parse({ unreadOnly: 'false', limit: '10' })).toEqual({
+      unreadOnly: false,
+      page: 1,
+      limit: 10,
+    });
+    expect(listNotificationsQuerySchema.parse({ unreadOnly: 'true' })).toEqual({
+      unreadOnly: true,
+      page: 1,
+      limit: 20,
+    });
   });
 });

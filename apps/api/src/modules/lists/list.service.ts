@@ -16,6 +16,7 @@ import {
 } from '../../authorization/index.js';
 import { createSilentLogger } from '../../config/logger.js';
 import { AppError } from '../../utils/errors.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import type { ListRepository } from './list.repository.js';
 
 export interface ListServiceDependencies {
@@ -23,6 +24,7 @@ export interface ListServiceDependencies {
   authorizationService: AuthorizationService;
   logger?: Logger;
   onListDeleted?: (listId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface DeleteListResult {
@@ -41,12 +43,14 @@ export class ListService {
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
   private readonly onListDeleted?: (listId: string) => Promise<unknown>;
+  private readonly onDomainEvent?: DomainEventHandler;
 
   constructor(deps: ListServiceDependencies) {
     this.listRepository = deps.listRepository;
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
     this.onListDeleted = deps.onListDeleted;
+    this.onDomainEvent = deps.onDomainEvent;
   }
 
   async listBoardLists(
@@ -108,6 +112,20 @@ export class ListService {
       'List created',
     );
 
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'list.created',
+        actorId: context.actor.id,
+        organizationId: created.list.organizationId,
+        boardId: created.list.boardId,
+        listId: created.list.id,
+        entityType: 'list',
+        entityId: created.list.id,
+        summary: `Created list "${created.list.name}"`,
+        metadata: { name: created.list.name, position: created.list.position },
+      });
+    }
+
     return created.list;
   }
 
@@ -144,6 +162,24 @@ export class ListService {
       },
       'List updated',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'list.updated',
+        actorId: context.actor.id,
+        organizationId: updated.list.organizationId,
+        boardId: updated.list.boardId,
+        listId: updated.list.id,
+        entityType: 'list',
+        entityId: updated.list.id,
+        summary: `Updated list "${updated.list.name}"`,
+        metadata: {
+          name: input.name,
+          position: input.position,
+          isArchived: input.isArchived,
+        },
+      });
+    }
 
     return updated.list;
   }
@@ -183,6 +219,19 @@ export class ListService {
       },
       'Board lists reordered',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'list.reordered',
+        actorId: context.actor.id,
+        organizationId: context.organizationId,
+        boardId: context.boardId!,
+        entityType: 'board',
+        entityId: context.boardId!,
+        summary: `Reordered ${result.lists.length} lists`,
+        metadata: { listIds: input.listIds },
+      });
+    }
 
     return result.lists;
   }
@@ -233,6 +282,19 @@ export class ListService {
       },
       'List deleted',
     );
+
+    if (this.onDomainEvent) {
+      await this.onDomainEvent({
+        type: 'list.deleted',
+        actorId: context.actor.id,
+        organizationId: deleted.list.organizationId,
+        boardId: deleted.list.boardId,
+        entityType: 'list',
+        entityId: deleted.list.id,
+        summary: `Deleted list "${deleted.list.name}"`,
+        metadata: { name: deleted.list.name },
+      });
+    }
 
     return {
       deleted: true,

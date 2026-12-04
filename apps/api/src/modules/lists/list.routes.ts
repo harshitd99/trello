@@ -21,6 +21,7 @@ import {
   type BoardMembershipRepository,
   type BoardRepository,
 } from '../boards/index.js';
+import type { DomainEventHandler } from '../../routes/domain-events.js';
 import {
   MongooseOrganizationMembershipRepository,
   MongooseOrganizationRepository,
@@ -40,6 +41,7 @@ export interface ListModuleOptions {
   authorizationService?: AuthorizationService;
   listService?: ListService;
   onListDeleted?: (listId: string) => Promise<unknown>;
+  onDomainEvent?: DomainEventHandler;
 }
 
 export interface CreateListRouterOptions extends ListModuleOptions {
@@ -94,6 +96,7 @@ export function createListModule(options: CreateListRouterOptions): ListRouterBu
       authorizationService,
       logger: options.logger,
       onListDeleted: options.onListDeleted,
+      onDomainEvent: options.onDomainEvent,
     });
 
   const controller = new ListController(listService);
