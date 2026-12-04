@@ -112,7 +112,7 @@ services:
     ports:
       - '${NGINX_HTTP_PORT:-80}:80'
     volumes:
-      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,z
     networks:
       - proxy_internal
       - public

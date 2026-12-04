@@ -1788,7 +1788,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Activity                | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Real-Time Collaboration | 🔵 Verified (Socket.IO server, JWT/room authz, revocation eviction, presence, React Query sync, & two-user live browser E2E verified; CI E2E pending) |
 | Automated Testing       | 🔵 Verified (unit, RTL, Supertest, Socket.IO, & live `mongo:8` CI workflow verified; interactive browser E2E verified) |
-| Docker                  | 🟡 Phase 18 implemented & Compose/build validated (live container smoke tests pending Docker daemon access) |
+| Docker                  | 🔵 Phase 18 verified (multi-stage builds, non-root execution, `bcrypt` in-image runtime, Compose stack, and DB restart persistence verified) |
 | Nginx                   | 🟡 In Progress (deployment readiness not verified) |
 | CI/CD                   | 🟡 In Progress (workflow readiness not verified) |
 | Production Deployment   | ⬜ Not Started                              |
@@ -2455,7 +2455,7 @@ The implementation tracker is the **source of truth for project progress**.
 
 * [x] Backend Dockerfile (`infrastructure/docker/api.Dockerfile`, multi-stage, pruned prod deps, non-root `node` user, `HEALTHCHECK`, `SIGTERM` handling)
 * [x] Production build & `pnpm deploy --prod --legacy --offline` bundle verified
-* [ ] Production container runtime & native `bcrypt` smoke test inside built image (pending Docker daemon access)
+* [x] Production container runtime & native `bcrypt` smoke test inside built image (`trello-api` UID `1000`, `bcrypt.musl.node` hash/compare verified)
 * [x] Unified environment configuration (`MONGODB_URI` / `MONGO_HOST`, `TRUST_PROXY`, `ENABLE_HSTS`)
 
 ## Frontend
@@ -2476,7 +2476,7 @@ The implementation tracker is the **source of truth for project progress**.
 * [x] Frontend static service (`web`), Backend service (`api`, 1 replica), Reverse proxy (`nginx`), MongoDB service (`mongo`)
 * [x] Internal network isolation (`backend_internal`, `proxy_internal`, `public`) with no public `mongo`/`api` ports in prod
 * [x] Explicit environment configuration (`.env.production.example`)
-* [x] Health checks (`docker compose config` validated; live container startup pending Docker daemon access)
+* [x] Health checks (`docker compose config` validated; live `mongo`, `api`, `web`, and `nginx` container health & restart persistence verified)
 
 ---
 
