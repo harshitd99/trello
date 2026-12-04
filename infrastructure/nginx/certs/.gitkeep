@@ -1,0 +1,3 @@
+# Mount TLS certificate files here (never commit real private keys or certificates):
+#   fullchain.pem
+#   privkey.pem

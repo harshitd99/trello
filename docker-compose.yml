@@ -1,7 +1,7 @@
 services:
   mongo:
     image: mongo:8
-    container_name: trello-mongo
+    container_name: trello-dev-mongo
     restart: unless-stopped
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME must be set in .env}
@@ -10,6 +10,8 @@ services:
       - '127.0.0.1:27017:27017'
     volumes:
       - mongo_data:/data/db
+    networks:
+      - dev_network
     healthcheck:
       test:
         - CMD
@@ -30,6 +32,9 @@ services:
     env_file:
       - .env
     environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost,http://localhost:5173}
       MONGO_HOST: mongo
       MONGO_PORT: '27017'
       MONGO_DB: ${MONGO_DB:-trello}
@@ -37,8 +42,10 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
-    ports:
-      - '4000:4000'
+    expose:
+      - '4000'
+    networks:
+      - dev_network
     healthcheck:
       test:
         - CMD
@@ -54,12 +61,56 @@ services:
     build:
       context: .
       dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-/api/v1}
+    restart: unless-stopped
+    expose:
+      - '8080'
+    networks:
+      - dev_network
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1:8080/healthz
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+  nginx:
+    image: nginx:1.27-alpine
     restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
+      web:
+        condition: service_healthy
     ports:
       - '80:80'
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,z
+    networks:
+      - dev_network
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - -q
+        - -O
+        - /dev/null
+        - http://127.0.0.1/api/v1/health
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
 
 volumes:
   mongo_data:
+
+networks:
+  dev_network:
+    driver: bridge

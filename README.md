@@ -1280,21 +1280,24 @@ CORS_ORIGIN=http://localhost:5173
 LOG_LEVEL=info
 ```
 
-Authentication environment rules enforced by `@trello/config`:
+Authentication and security environment rules enforced by `@trello/config`:
 
+* `MONGODB_URI` or `MONGO_HOST` + `MONGO_ROOT_USERNAME` + `MONGO_ROOT_PASSWORD`: unified resolution in `@trello/config`. When `MONGO_HOST` and credentials are set, `@trello/config` builds the percent-encoded `mongodb://` URI automatically without requiring a separate `MONGODB_URI`. In production, placeholder credentials and `MONGO_ROOT_PASSWORD` values shorter than 12 characters are rejected.
 * `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` must be distinct (`>= 16` chars in development/test, `>= 32` non-placeholder chars in production).
 * `JWT_ACCESS_EXPIRES_IN` and `JWT_REFRESH_EXPIRES_IN` control token lifetimes and cookie `Max-Age`.
 * `JWT_ISSUER` and `JWT_AUDIENCE` are optional; when configured, tokens are signed and verified against them.
 * `BCRYPT_SALT_ROUNDS` configures bcrypt hashing cost (range `4–15`, default `12`, minimum `10` in production).
+* `TRUST_PROXY` configures Express `trust proxy` (`false` by default in development/test, `1` by default in production; accepts `false`, hop counts `0–10`, or trusted IP/CIDR/preset lists; wildcard `true` is rejected).
+* `ENABLE_HSTS` (default `false`) keeps `Strict-Transport-Security` disabled on plain HTTP Express responses. Keep `false` when Nginx terminates HTTPS (Phase 19) and set `true` only if TLS terminates at an external load balancer in front of HTTP Nginx.
 
-Local development loads the root `.env` file via Node's native `--env-file-if-exists=../../.env` flag in `@trello/api`'s `dev` script (`tsx watch --env-file-if-exists=../../.env src/server.ts`). Docker Compose injects `.env` via `env_file`, and production deployments must inject environment variables directly (with an explicit non-localhost `CORS_ORIGIN`).
+Local development loads the root `.env` file via Node's native `--env-file-if-exists=../../.env` flag in `@trello/api`'s `dev` script (`tsx watch --env-file-if-exists=../../.env src/server.ts`). Development Compose injects `.env`, whereas production Compose (`docker-compose.prod.yml`) requires explicit production environment variables (see `.env.production.example`) and a non-localhost `CORS_ORIGIN`.
 
 ### Frontend Environment Variables (`apps/web`)
 
 | Variable          | Default                               | Purpose |
 | ----------------- | ------------------------------------- | ------- |
-| `VITE_API_URL`    | `/api/v1`                             | Base URL for Axios requests. Defaults to `/api/v1`, which is proxied to the API by Vite dev server (`http://localhost:4000`) and Nginx. |
-| `VITE_SOCKET_URL` | `window.location.origin` (or `:4000`) | Socket.IO server URL (used in Phase 15 realtime integration). |
+| `VITE_API_URL`    | `/api/v1`                             | **Build-time** base URL for Axios requests (baked into `dist/` during `vite build`, not read at container runtime). |
+| `VITE_SOCKET_URL` | `window.location.origin` (or `:4000`) | **Build-time** Socket.IO server URL (baked into `dist/` during `vite build`; omit for same-origin proxy routing). |
 
 Never commit `.env`.
 
@@ -1558,52 +1561,42 @@ Prettier
 
 # Docker
 
-Docker is part of the planned deployment architecture. Use the commands below only after the Dockerfiles and Compose configuration in Phase 18 have been implemented; the presence of these instructions does not imply that a working deployment is already available.
-
-Conceptually:
+The containerized stack uses four dedicated services:
 
 ```text
-                    Internet
-                       │
-                       ▼
-                    Nginx
-                 ┌─────┴─────┐
-                 │           │
-                 ▼           ▼
-             Frontend      Backend
-                              │
-                              ▼
-                           MongoDB
+                    Internet / Host
+                           │
+                           ▼
+                    Nginx (reverse proxy)
+                     ┌─────┴─────┐
+                     │           │
+                     ▼           ▼
+              Web (:8080)    API (:4000, 1 replica)
+             (static SPA)        │
+                                 ▼
+                           MongoDB (:27017)
 ```
 
 ---
 
 ## Docker Services
 
-The production-oriented environment can contain:
-
-```text
-Frontend
-Backend
-MongoDB
-Nginx
-```
+* `nginx` (`nginx:1.27-alpine`): Public entry point on `:80` (TLS `:443` configured in Phase 19), proxying `/` to `web:8080` and `/api/` + `/socket.io/` to `api:4000`.
+* `web` (`infrastructure/docker/web.Dockerfile`): Multi-stage build compiling `@trello/web` with Vite (`VITE_API_URL` / `VITE_SOCKET_URL` build args) and serving static assets via `nginxinc/nginx-unprivileged:1.27-alpine` as a non-root user on port `8080`. Independently buildable and testable (`GET /healthz`).
+* `api` (`infrastructure/docker/api.Dockerfile`): Multi-stage `node:22-alpine` build compiling workspace dependencies, pruning devDependencies via `pnpm --filter @trello/api deploy --prod --legacy --offline`, and running `node dist/server.js` as non-root user `node` with `HEALTHCHECK` on `/health/ready` and graceful `SIGTERM` handling.
+* `mongo` (`mongo:8`): Persistent database volume (`mongo_data` in dev, `mongo_prod_data` in prod).
 
 ---
 
-## Start Docker
+## Development Compose (`docker-compose.yml`)
 
-```bash
-docker compose up --build
-```
-
-Background:
+Development Compose uses `.env` (binding `mongo` to `127.0.0.1:27017` for host-side tests/tooling and exposing the full app through `nginx` on `http://localhost`):
 
 ```bash
 docker compose up -d --build
 ```
 
-Stop:
+Stop (preserves `mongo_data` volume):
 
 ```bash
 docker compose down
@@ -1615,67 +1608,121 @@ Logs:
 docker compose logs -f
 ```
 
+## Production-Like Compose (`docker-compose.prod.yml`)
+
+Production Compose never loads a development `.env` automatically and enforces network isolation:
+
+* `mongo` and `api` expose **no** host ports; `mongo` sits on `backend_internal` (`internal: true`), `api` and `web` sit on `proxy_internal` (`internal: true`), and only `nginx` binds host ports on `public`.
+* `api` is pinned to `replicas: 1` while Socket.IO presence (`BoardPresenceRegistry`) and rate-limit stores remain in process memory.
+
+Copy `.env.production.example` to `.env.production` with strong non-placeholder secrets and an explicit HTTPS `CORS_ORIGIN`, then validate and start:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production config
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+### Standalone MongoDB Transaction Limitation & Production Strategy
+
+The bundled `mongo:8` Compose service runs as a **standalone** node. As implemented in `apps/api/src/database/transaction.ts`, multi-document write paths automatically fall back to `compensating_fallback` on standalone topologies and **do not** provide multi-document ACID transaction guarantees.
+
+For production ACID multi-document transactions:
+
+* Use a managed MongoDB replica set (e.g., MongoDB Atlas `mongodb+srv://...`) or a self-hosted 3-node / single-node initialized replica set (`--replSet rs0` + keyfile).
+* Leave `MONGO_HOST` empty and supply the replica-set connection string via `MONGODB_URI`.
+
 ---
 
 # Nginx
 
-Nginx is the planned reverse proxy for the production deployment. Its configuration and routing are tracked in Phase 19.
+Nginx acts as the sole public reverse proxy in front of the static `web` (`:8080`) and `api` (`:4000`) containers:
 
 ```text
 Internet
    │
    ▼
- Nginx
+ Nginx (:80 / :443)
    │
-   ├── /
-   │    └── Frontend
-   │
-   ├── /api
-   │    └── Backend
-   │
-   └── /socket.io
-        └── Socket.IO
+   ├── /api/v1/     ──► api:4000
+   ├── /api/*       ──► 404 JSON (never falls through to SPA)
+   ├── /socket.io/  ──► api:4000 (HTTP/1.1 WebSocket + polling, proxy_buffering off, 3600s timeouts)
+   └── /            ──► web:8080 (SPA static assets + history fallback)
 ```
 
-Nginx is responsible for:
+### Configurations & Supported HTTPS/TLS Modes
 
-* Reverse proxying
-* Frontend routing
-* API routing
-* WebSocket support
-* Compression
-* Production HTTP configuration
-* HTTPS/TLS configuration
+Plain HTTP is **for local development only** (`infrastructure/nginx/nginx.conf`). Production authentication issues `Secure` refresh-token cookies (`NODE_ENV=production`) and requires HTTPS via one of two supported topologies:
+
+1. **TLS Termination in Nginx (Default in `docker-compose.prod.yml`)**
+   * Uses `infrastructure/nginx/nginx.prod.conf`: port `80` serves `/.well-known/acme-challenge/` (for Certbot/ACME HTTP-01 renewal) and redirects all other traffic (`301`) to `https://$host$request_uri`.
+   * Port `443` terminates TLS 1.2/1.3 using certificates mounted at `/etc/nginx/certs/fullchain.pem` and `/etc/nginx/certs/privkey.pem` (from `NGINX_CERTS_DIR`, never committed to Git) and emits `Strict-Transport-Security: max-age=31536000; includeSubDomains` **only** on HTTPS responses.
+   * Keep `TRUST_PROXY=1` and `ENABLE_HSTS=false` on the API container.
+   * Renewal strategy: run Certbot/ACME or a secrets-manager sync on the host writing into `NGINX_CERTS_DIR`, followed by `docker compose -f docker-compose.prod.yml exec nginx nginx -s reload`.
+
+2. **TLS Termination at an External Load Balancer / CDN**
+   * Terminate TLS at a trusted cloud load balancer or CDN in front of Nginx, set `NGINX_CONF_FILE=./infrastructure/nginx/nginx.conf`, and forward `X-Forwarded-For` and `X-Forwarded-Proto: https`.
+   * Set `TRUST_PROXY=2` (or an explicit trusted proxy IP/CIDR list) on the API so `express-rate-limit` and audit logs resolve the real client IP without trusting arbitrary client headers, and enable HSTS at the load balancer (or set `ENABLE_HSTS=true`).
+
+### Proxy Limits & Security Headers
+
+* `server_tokens off` and `client_max_body_size 2m` (matching Express's `1mb` JSON limit with safe headroom).
+* `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, and `Referrer-Policy: strict-origin-when-cross-origin` on both dev and prod configs; `Strict-Transport-Security` strictly on HTTPS (`:443`) only.
+* `map $http_upgrade $connection_upgrade` preserves HTTP/1.1 keep-alive for polling while upgrading WebSocket handshakes on `/socket.io/` with `proxy_buffering off`, `proxy_read_timeout 3600s`, and `proxy_send_timeout 3600s`.
 
 ---
 
 # CI/CD
 
-GitHub Actions is the planned CI/CD platform. The workflow outline below describes the target pipeline; only workflows that actually exist under `.github/workflows/` should be considered active. Implementation is tracked in Phase 20.
-
-```text
-Git Push
-    │
-    ▼
-GitHub Actions
-    │
-    ├── Install Dependencies
-    ├── Type Check
-    ├── Lint
-    ├── Test
-    ├── Build
-    ├── Docker Build
-    └── Deploy
-```
-
-Workflow files:
+GitHub Actions automates validation, image publishing, and staging deployment across three dedicated workflows (with all third-party actions pinned to immutable 40-character commit SHAs):
 
 ```text
 .github/workflows/
-├── test.yml
-├── lint.yml
-└── deploy.yml
+├── ci.yml              # PR & push validation (quality, live mongo:8, infra, Docker build & smoke)
+├── publish-images.yml  # GHCR publishing on main & v*.*.* tags (SHA + branch/semver tags)
+└── deploy-staging.yml  # Manual environment-gated staging deployment + automatic rollback
 ```
+
+### 1. Continuous Integration (`.github/workflows/ci.yml`)
+
+* **`quality`**: `pnpm format:check`, `pnpm lint`, `pnpm build`, `pnpm typecheck`, and `pnpm test`.
+* **`mongo-integration`**: Boots `mongo:8` service and runs `RUN_LIVE_MONGO_TESTS=1 pnpm --filter @trello/api test`.
+* **`infra-validate`**: Validates `docker-compose.yml`, `docker-compose.prod.yml` (against `.env.production.example`), and `nginx -t` across `web.nginx.conf`, `nginx.conf`, and `nginx.prod.conf` (using ephemeral self-signed certs).
+* **`docker-smoke`** (`needs: [quality, infra-validate]`): Builds `api.Dockerfile` and `web.Dockerfile` with Buildx GHA caching, verifies non-root `node` UID and native `bcrypt` inside the `api` image, checks standalone `web` `/healthz`, boots `docker-compose.prod.yml` with TLS certs, and executes `scripts/smoke-container.mjs` (frontend, `/api/v1/health/ready`, signup/signin/refresh cookie rotation, org/board creation, and Socket.IO handshake over WSS).
+
+### 2. Docker Image Publishing (`.github/workflows/publish-images.yml`)
+
+* Runs **only** on `push` to `main`, `v*.*.*` tags, or `workflow_dispatch` (never on pull requests).
+* Uses least-privilege permissions (`contents: read`, `packages: write`) and `GITHUB_TOKEN` to push `ghcr.io/<owner>/trello-api` and `ghcr.io/<owner>/trello-web`.
+* Tags images with immutable `sha-<short>` tags alongside branch and semver tags; no runtime secrets are baked into layers.
+
+### 3. Staging & Production Deployment
+
+* **Staging (`.github/workflows/deploy-staging.yml`)**: Triggered via `workflow_dispatch` with an explicit immutable `image_tag` (rejecting empty or `latest`), protected by GitHub's `staging` environment (`STAGING_HOST`, `STAGING_USER`, `STAGING_SSH_KEY`, `STAGING_DEPLOY_PATH`, `STAGING_PUBLIC_URL`, optional `GHCR_READ_TOKEN`). Executes `scripts/deploy-staging.sh`, records previous tags in `.env.staging.images`, pulls & starts updated `api`/`web` images, verifies `/api/v1/health/ready`, and automatically rolls back to the previous image tags on health failure.
+* **Production Promotion**: Promote only an immutable `sha-<short>` or semver tag already verified in CI and staging:
+  1. Take a verified MongoDB backup before any migration or destructive change.
+  2. On the production host (with `.env.production` and valid TLS certs under `NGINX_CERTS_DIR`), record current `API_IMAGE` / `WEB_IMAGE`, pull the target tag (`docker compose -f docker-compose.prod.yml --env-file .env.production pull api web`), and roll out with `up -d --no-build --remove-orphans --wait`.
+  3. Verify `https://<domain>/api/v1/health/ready` returns `{"database":"up"}` and test login + Socket.IO connectivity.
+  4. **Rollback**: Re-export the previous `API_IMAGE` / `WEB_IMAGE` tags and run `docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build --remove-orphans --wait` (never run `down -v`).
+
+### 4. MongoDB Backup & Recovery
+
+* **Persistent Volumes**: Development uses `mongo_data`; production Compose uses `mongo_prod_data`. Never run `docker compose down -v` in staging/production.
+* **Logical Backup (`mongodump`)**:
+  ```bash
+  docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mongo \
+    mongodump --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" \
+    --authenticationDatabase admin --db "${MONGO_DB:-trello}" --archive --gzip \
+    > "backup-trello-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
+  ```
+  Store encrypted backups off-host (e.g., object storage with lifecycle retention). When running a production replica set or Atlas, also enable oplog/continuous snapshots (`--oplog` for point-in-time consistency).
+* **Restore Procedure (`mongorestore`)**:
+  Test restores on an isolated scratch database/volume first. Before restoring into production, verify the backup archive, stop writes (or scale `api` to `0` briefly), and restore:
+  ```bash
+  cat backup-trello-TIMESTAMP.archive.gz | docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mongo \
+    mongorestore --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" \
+    --authenticationDatabase admin --nsInclude="${MONGO_DB:-trello}.*" --drop --archive --gzip
+  ```
+* **Pre-Migration / Destructive Ops**: Always take and verify a fresh backup before running schema migrations, index drops, or bulk cleanup scripts.
 
 ---
 
@@ -1772,10 +1819,10 @@ The implementation tracker is the **source of truth for project progress**.
 | Activity                | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Real-Time Collaboration | 🔵 Verified (Socket.IO server, JWT/room authz, revocation eviction, presence, React Query sync, & two-user live browser E2E verified; CI E2E pending) |
 | Automated Testing       | 🔵 Verified (unit, RTL, Supertest, Socket.IO, & live `mongo:8` CI workflow verified; interactive browser E2E verified) |
-| Docker                  | 🟡 In Progress (deployment readiness not verified) |
-| Nginx                   | 🟡 In Progress (deployment readiness not verified) |
-| CI/CD                   | 🟡 In Progress (workflow readiness not verified) |
-| Production Deployment   | ⬜ Not Started                              |
+| Docker                  | 🔵 Phase 18 verified (multi-stage builds, non-root execution, `bcrypt` in-image runtime, Compose stack, and DB restart persistence verified) |
+| Nginx                   | 🔵 Phase 19 verified (HTTP dev & TLS HTTPS prod configs, `nginx -t`, `Secure` cookies, HSTS, two-user WSS, & proxy trust verified) |
+| CI/CD                   | 🟢 Phase 20 implemented (CI quality/MongoDB/Docker/Nginx workflows, GHCR publishing, staging deploy, & backup docs) |
+| Production Deployment   | 🟡 Readiness & runbooks documented; live staging/production host provisioning external to repo |
 
 ---
 
@@ -2437,46 +2484,44 @@ The implementation tracker is the **source of truth for project progress**.
 
 ## Backend
 
-* [ ] Backend Dockerfile
-* [ ] Production build
-* [ ] Production runtime
-* [ ] Environment configuration
+* [x] Backend Dockerfile (`infrastructure/docker/api.Dockerfile`, multi-stage, pruned prod deps, non-root `node` user, `HEALTHCHECK`, `SIGTERM` handling)
+* [x] Production build & `pnpm deploy --prod --legacy --offline` bundle verified
+* [x] Production container runtime & native `bcrypt` smoke test inside built image (`trello-api` UID `1000`, `bcrypt.musl.node` hash/compare verified)
+* [x] Unified environment configuration (`MONGODB_URI` / `MONGO_HOST`, `TRUST_PROXY`, `ENABLE_HSTS`)
 
 ## Frontend
 
-* [ ] Frontend Dockerfile
-* [ ] Production build
-* [ ] Static asset serving
+* [x] Frontend Dockerfile (`infrastructure/docker/web.Dockerfile`, non-root `nginxinc/nginx-unprivileged`, Vite build-time args)
+* [x] Production build
+* [x] Static asset serving (`infrastructure/docker/web.nginx.conf`)
 
 ## Database
 
-* [ ] MongoDB container
-* [ ] Persistent volume
-* [ ] Database configuration
+* [x] MongoDB container (`mongo:8` + authenticated healthcheck)
+* [x] Persistent volume (`mongo_data` / `mongo_prod_data`)
+* [x] Database configuration & standalone transaction limitations documented
 
 ## Compose
 
-* [ ] Docker Compose configuration
-* [ ] Frontend service
-* [ ] Backend service
-* [ ] MongoDB service
-* [ ] Network configuration
-* [ ] Environment configuration
-* [ ] Health checks
+* [x] Separate development (`docker-compose.yml`) and production-like (`docker-compose.prod.yml`) Compose configurations
+* [x] Frontend static service (`web`), Backend service (`api`, 1 replica), Reverse proxy (`nginx`), MongoDB service (`mongo`)
+* [x] Internal network isolation (`backend_internal`, `proxy_internal`, `public`) with no public `mongo`/`api` ports in prod
+* [x] Explicit environment configuration (`.env.production.example`)
+* [x] Health checks (`docker compose config` validated; live `mongo`, `api`, `web`, and `nginx` container health & restart persistence verified)
 
 ---
 
 # Phase 19 — Nginx
 
-* [ ] Nginx configuration
-* [ ] Frontend proxy
-* [ ] API proxy
-* [ ] Socket.IO proxy
-* [ ] WebSocket support
-* [ ] Compression
-* [ ] Security headers
-* [ ] Production routing
-* [ ] HTTPS/TLS
+* [x] Nginx configuration (`infrastructure/nginx/nginx.conf` for dev HTTP, `infrastructure/nginx/nginx.prod.conf` for prod HTTPS)
+* [x] Frontend proxy (`/` -> `web:8080`, SPA fallback isolated from `/api/` and `/socket.io/`)
+* [x] API proxy (`/api/v1/` -> `api:4000`, `/api/*` returning `404` JSON, `client_max_body_size 2m`)
+* [x] Socket.IO proxy (`/socket.io/` with `proxy_buffering off`, `3600s` timeouts, `map $http_upgrade $connection_upgrade`)
+* [x] WebSocket support (verified two-user WSS collaboration, presence updates, and disconnect events through Nginx)
+* [x] Compression (`gzip` + `gzip_vary on` across HTML/CSS/JS/JSON/SVG)
+* [x] Security headers (`server_tokens off`, `nosniff`, `SAMEORIGIN`, `Referrer-Policy`, HTTPS-only HSTS)
+* [x] Production routing (`TRUST_PROXY` forwarding & anti-spoofing rate limit verified; `api`/`mongo` ports unexposed)
+* [x] HTTPS/TLS (HTTP->HTTPS redirect, TLS 1.2/1.3 cert mounting, `Secure` refresh cookie rotation verified)
 
 ---
 
@@ -2484,29 +2529,29 @@ The implementation tracker is the **source of truth for project progress**.
 
 ## Continuous Integration
 
-* [ ] GitHub Actions setup
-* [ ] Dependency installation
-* [ ] Type checking
-* [ ] Linting
-* [ ] Formatting check
-* [ ] Unit tests
-* [ ] Integration tests
-* [ ] Build verification
+* [x] GitHub Actions setup (`.github/workflows/ci.yml` with pinned SHA actions & `concurrency`)
+* [x] Dependency installation (`pnpm install --frozen-lockfile`)
+* [x] Type checking (`pnpm typecheck`)
+* [x] Linting (`pnpm lint`)
+* [x] Formatting check (`pnpm format:check`)
+* [x] Unit tests (`pnpm test`)
+* [x] Integration tests (`mongo:8` service + `RUN_LIVE_MONGO_TESTS=1`)
+* [x] Build verification (`pnpm build`)
 
 ## Docker
 
-* [ ] Backend image build
-* [ ] Frontend image build
-* [ ] Image validation
-* [ ] Container registry
+* [x] Backend image build (`infrastructure/docker/api.Dockerfile` in `docker-smoke`)
+* [x] Frontend image build (`infrastructure/docker/web.Dockerfile` in `docker-smoke`)
+* [x] Image validation (`nginx -t`, `docker compose config`, in-image `bcrypt`, `scripts/smoke-container.mjs`)
+* [x] Container registry (`.github/workflows/publish-images.yml` pushing immutable SHA/semver tags to GHCR)
 
 ## Deployment
 
-* [ ] Deployment environment
-* [ ] Environment secrets
-* [ ] Deployment workflow
-* [ ] Health verification
-* [ ] Rollback strategy
+* [x] Deployment environment (`staging` environment workflow + production promotion guide)
+* [x] Environment secrets (documented GitHub Environment secrets & `.env.production.example`)
+* [x] Deployment workflow (`.github/workflows/deploy-staging.yml` + `scripts/deploy-staging.sh`)
+* [x] Health verification (`/api/v1/health/ready` polling in deploy script)
+* [x] Rollback strategy (automatic rollback in `deploy-staging.sh` + documented manual rollback & MongoDB backup/restore)
 
 ---
 
@@ -2652,6 +2697,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Socket.IO handshake auth, room authz, live broadcasts, presence lifecycle, and eviction tests (`realtime.integration.test.ts`), RTL socket tests (`RealtimeCollaboration.test.tsx`), and simultaneous two-user live browser E2E sync on `http://localhost:5173` | 🔵 |
 | 2026-12-04 | Phase 16–17  | Sprint D fast-track: implemented `ToastProvider` + realtime notification toasts, `Escape`/outside-click accessibility, HTML5 card drag-and-drop, optimistic list/card/notification updates with rollback, utility/UX unit suites (`utils.test.ts`, `FrontendUX.test.tsx`), and CI `mongo:8` integration job | 🟢 |
 | 2026-12-04 | Verification | Verified Sprint D full workspace suites with live MongoDB 8 and interactive live browser UX checks (card drag-and-drop persistence, `Escape` closing, and live toast notifications) | 🔵 |
+| 2026-12-05 | Phase 18–20  | Sprint E: unified `@trello/config` DB/`TRUST_PROXY`/`ENABLE_HSTS` validation, pruned non-root `api.Dockerfile` & standalone `web.Dockerfile`, separated dev/prod Compose with internal networks, added HTTP & TLS `nginx.prod.conf`, pinned GHCR/CI/staging workflows, & documented backup/rollback | 🟢 |
+| 2026-12-05 | Verification | Verified live Docker builds, in-image `bcrypt`, dev/prod Compose stacks, HTTPS `Secure` cookies, HSTS, two-user WSS collaboration, proxy trust anti-spoofing, and DB restart persistence | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2710,12 +2757,13 @@ Current Focus
 │   └── Verified (unit, policy, Supertest, Socket.IO, RTL, & live `mongo:8` CI workflow verified)
 │
 └── Sprint E: Phases 18–20 (Docker, Nginx & Production Deployment)
-    └── Final deployment verification and readiness sprint
+    └── Docker, Nginx/TLS, CI/CD, GHCR publishing, staging workflow, & backup runbooks implemented and locally verified; live GitHub Actions / remote staging host execution pending external infrastructure
 ```
 
 ## Known Limitations & Operational Assumptions
 
-* **Standalone MongoDB Multi-Collection Cascades:** On standalone `mongo:8` without replica-set transactions, parent deletion (`OrganizationService.deleteOrganization`, `BoardService.deleteBoard`, `ListService.deleteList`) deletes/compacts the parent resource first and then runs child cascade cleanup inside `try/catch`, failing loudly (`500 INTERNAL_ERROR`) with structured logs if cleanup fails rather than ignoring orphaned child records. Recovering from a rare mid-cascade failure on standalone MongoDB requires operator reconciliation or replica-set transactions.
+* **Single API Replica Constraint:** `express-rate-limit` uses in-memory storage and Socket.IO uses the default in-memory adapter plus `BoardPresenceRegistry`. Keep `api` at `1` replica (`deploy.replicas: 1` in `docker-compose.prod.yml`) until Redis-backed rate-limit and Socket.IO Redis adapter/presence stores are introduced.
+* **Standalone MongoDB Multi-Collection Cascades:** On standalone `mongo:8` without replica-set transactions, parent deletion (`OrganizationService.deleteOrganization`, `BoardService.deleteBoard`, `ListService.deleteList`) deletes/compacts the parent resource first and then runs child cascade cleanup inside `try/catch`, failing loudly (`500 INTERNAL_ERROR`) with structured logs if cleanup fails rather than ignoring orphaned child records. Recovering from a rare mid-cascade failure on standalone MongoDB requires operator reconciliation or replica-set transactions (via managed Atlas or self-hosted replica set `MONGODB_URI`).
 * **List/Card Position Isolation (`TEMP_POSITION_OFFSET = 1_000_000`):** Two-phase reordering and moves reserve temporary positions at `1_000_000 + offset` and bound-retry when encountering temporary slots. This assumes fewer than `1_000_000` active/archived items in a single ordering scope (`boardId` for lists, `listId` for cards) and treats stranded failed-rollback temporary positions identically to transient in-flight moves until resolved.
 * **Manual vs Automated Browser E2E:** Browser E2E verification for Lists, Cards, Comments, Labels, Activity, Notifications, and Real-Time Collaboration was conducted interactively against the live Express + Socket.IO + Vite + `mongo:8` stack rather than a repeatable Playwright/Cypress CI suite (scheduled for Phase 17).
 

@@ -1,14 +1,18 @@
 export {
+  buildMongoUri,
   envSchema,
   EnvValidationError,
   LOG_LEVELS,
   NODE_ENVS,
   parseCorsOrigins,
   parseEnv,
+  parseTrustProxy,
+  type BuildMongoUriOptions,
   type EnvConfig,
   type EnvSource,
   type LogLevel,
   type NodeEnv,
+  type TrustProxySetting,
 } from './env.js';
 
 export {

@@ -1,0 +1,73 @@
+name: Deploy Staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Immutable GHCR image tag to deploy (e.g. sha-abc1234 or 1.2.0)
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Validate Image Tag Input
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          if [ -z "$IMAGE_TAG" ] || [ "$IMAGE_TAG" = "latest" ]; then
+            echo "An explicit immutable image tag (not empty or 'latest') is required." >&2
+            exit 1
+          fi
+          if ! printf '%s' "$IMAGE_TAG" | grep -Eq '^[a-zA-Z0-9._-]+$'; then
+            echo "Invalid image_tag characters." >&2
+            exit 1
+          fi
+
+      - name: Deploy and Verify on Staging Host
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          STAGING_SSH_PORT: ${{ secrets.STAGING_SSH_PORT }}
+          STAGING_DEPLOY_PATH: ${{ secrets.STAGING_DEPLOY_PATH }}
+          STAGING_PUBLIC_URL: ${{ vars.STAGING_PUBLIC_URL }}
+          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          for required_var in STAGING_HOST STAGING_USER STAGING_SSH_KEY STAGING_DEPLOY_PATH STAGING_PUBLIC_URL; do
+            if [ -z "${!required_var:-}" ]; then
+              echo "Missing required staging environment secret/variable: $required_var" >&2
+              exit 1
+            fi
+          done
+
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$STAGING_SSH_KEY" > ~/.ssh/staging_key
+          chmod 600 ~/.ssh/staging_key
+          ssh-keyscan -p "${STAGING_SSH_PORT:-22}" -H "$STAGING_HOST" >> ~/.ssh/known_hosts
+
+          OWNER_LOWER=$(printf '%s' "$REPO_OWNER" | tr '[:upper:]' '[:lower:]')
+          NEW_API_IMAGE="ghcr.io/${OWNER_LOWER}/trello-api:${IMAGE_TAG}"
+          NEW_WEB_IMAGE="ghcr.io/${OWNER_LOWER}/trello-web:${IMAGE_TAG}"
+
+          ssh -i ~/.ssh/staging_key -p "${STAGING_SSH_PORT:-22}" "${STAGING_USER}@${STAGING_HOST}" \
+            bash -s -- "$STAGING_DEPLOY_PATH" "$NEW_API_IMAGE" "$NEW_WEB_IMAGE" "$STAGING_PUBLIC_URL" "$GITHUB_ACTOR" "${GHCR_READ_TOKEN:-}" \
+            < scripts/deploy-staging.sh

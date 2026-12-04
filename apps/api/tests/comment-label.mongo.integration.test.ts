@@ -19,7 +19,8 @@ const SHOULD_RUN = process.env.RUN_LIVE_MONGO_TESTS === '1';
 
 function buildMongoUri(): string {
   const baseUri =
-    process.env.MONGO_TEST_URI ??
+    process.env.MONGO_TEST_URI ||
+    process.env.MONGODB_URI ||
     'mongodb://trello_admin:a27324b188ba494ca7e6fbf1e791d13d76a0275f91c4d9cc@127.0.0.1:27017/trello?authSource=admin';
   const parsed = new URL(baseUri);
   parsed.pathname = '/trello_comments_labels_test';

@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 export const NODE_ENVS = ['development', 'test', 'production'] as const;
@@ -7,12 +8,25 @@ export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', '
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
 export type EnvSource = Record<string, string | undefined>;
+export type TrustProxySetting = boolean | number | string;
+
+export interface BuildMongoUriOptions {
+  username: string;
+  password: string;
+  host: string;
+  port?: number | string;
+  database?: string;
+  authSource?: string;
+}
 
 const DEFAULT_DEV_CORS_ORIGIN = 'http://localhost:5173';
 const MONGODB_URI_REGEX = /^mongodb(?:\+srv)?:\/\/.+/i;
 const JWT_EXPIRES_IN_REGEX = /^(?:\d+(?:ms|s|m|h|d|w|y)|\d+)$/;
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]']);
 const PLACEHOLDER_SECRET_REGEX = /^(?:replace-with-|changeme|secret)/i;
+const TRUSTED_PROXY_PRESETS = new Set(['loopback', 'linklocal', 'uniquelocal']);
+const MAX_TRUST_PROXY_HOPS = 10;
+const MIN_PROD_MONGO_PASSWORD_LENGTH = 12;
 
 export class EnvValidationError extends Error {
   readonly issues: readonly string[];
@@ -24,6 +38,124 @@ export class EnvValidationError extends Error {
     this.name = 'EnvValidationError';
     this.issues = issues;
   }
+}
+
+/**
+ * Constructs a MongoDB connection URI with percent-encoded credentials so
+ * special characters in usernames or passwords never corrupt URI parsing.
+ */
+export function buildMongoUri(options: BuildMongoUriOptions): string {
+  const encodedUser = encodeURIComponent(options.username);
+  const encodedPassword = encodeURIComponent(options.password);
+  const port = options.port ?? 27017;
+  const database = options.database ?? 'trello';
+  const authSource = options.authSource ?? 'admin';
+
+  return `mongodb://${encodedUser}:${encodedPassword}@${options.host}:${port}/${encodeURIComponent(database)}?authSource=${encodeURIComponent(authSource)}`;
+}
+
+function hasPlaceholderMongoCredentials(uri: string): boolean {
+  try {
+    const parsed = new URL(uri);
+    const username = decodeURIComponent(parsed.username);
+    const password = decodeURIComponent(parsed.password);
+    return (
+      (username.length > 0 && PLACEHOLDER_SECRET_REGEX.test(username)) ||
+      (password.length > 0 && PLACEHOLDER_SECRET_REGEX.test(password))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isValidCidr(value: string): boolean {
+  const slashIndex = value.indexOf('/');
+  if (slashIndex <= 0 || slashIndex !== value.lastIndexOf('/')) {
+    return false;
+  }
+
+  const address = value.slice(0, slashIndex);
+  const prefixRaw = value.slice(slashIndex + 1);
+  if (!/^\d+$/.test(prefixRaw)) {
+    return false;
+  }
+
+  const ipVersion = isIP(address);
+  if (ipVersion === 0) {
+    return false;
+  }
+
+  const prefix = Number(prefixRaw);
+  const maxPrefix = ipVersion === 4 ? 32 : 128;
+  return prefix >= 0 && prefix <= maxPrefix;
+}
+
+/**
+ * Parses and validates Express `trust proxy` settings without permitting wildcard trust.
+ */
+export function parseTrustProxy(
+  raw: string | undefined,
+  nodeEnv: NodeEnv,
+): { valid: true; value: TrustProxySetting } | { valid: false; message: string } {
+  const trimmed = raw?.trim();
+  if (!trimmed) {
+    return { valid: true, value: nodeEnv === 'production' ? 1 : false };
+  }
+
+  const normalized = trimmed.toLowerCase();
+  if (normalized === 'false' || trimmed === '0') {
+    return { valid: true, value: false };
+  }
+
+  if (normalized === 'true') {
+    return {
+      valid: false,
+      message:
+        'TRUST_PROXY must not be "true" (use an explicit hop count like 1 or trusted subnet/IP list)',
+    };
+  }
+
+  if (/^\d+$/.test(trimmed)) {
+    const hops = Number(trimmed);
+    if (hops < 1 || hops > MAX_TRUST_PROXY_HOPS) {
+      return {
+        valid: false,
+        message: `TRUST_PROXY hop count must be between 0 and ${MAX_TRUST_PROXY_HOPS}`,
+      };
+    }
+    return { valid: true, value: hops };
+  }
+
+  const entries = trimmed
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+
+  if (entries.length === 0) {
+    return { valid: false, message: 'TRUST_PROXY must not be empty' };
+  }
+
+  const validEntries = entries.every((entry) => {
+    const lower = entry.toLowerCase();
+    return TRUSTED_PROXY_PRESETS.has(lower) || isIP(entry) !== 0 || isValidCidr(entry);
+  });
+
+  if (!validEntries) {
+    return {
+      valid: false,
+      message:
+        'TRUST_PROXY must be false, a hop count (0-10), or a comma-separated list of IP/CIDR/presets (loopback, linklocal, uniquelocal)',
+    };
+  }
+
+  return {
+    valid: true,
+    value: entries
+      .map((entry) =>
+        TRUSTED_PROXY_PRESETS.has(entry.toLowerCase()) ? entry.toLowerCase() : entry,
+      )
+      .join(','),
+  };
 }
 
 export function parseCorsOrigins(raw: string): string[] {
@@ -54,16 +186,23 @@ function validateOriginUrl(
   }
 }
 
+const emptyToUndefined = (value: unknown): unknown =>
+  typeof value === 'string' && value.trim().length === 0 ? undefined : value;
+
 export const envSchema = z
   .object({
     NODE_ENV: z.enum(NODE_ENVS).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
     HOST: z.string().trim().min(1).default('0.0.0.0'),
-    MONGODB_URI: z
-      .string()
-      .trim()
-      .min(1, 'MONGODB_URI is required')
-      .regex(MONGODB_URI_REGEX, 'MONGODB_URI must start with mongodb:// or mongodb+srv://'),
+    TRUST_PROXY: z.string().trim().optional(),
+    ENABLE_HSTS: z.enum(['true', 'false']).optional(),
+    MONGODB_URI: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+    MONGO_HOST: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
+    MONGO_PORT: z.coerce.number().int().min(1).max(65535).default(27017),
+    MONGO_DB: z.string().trim().min(1).default('trello'),
+    MONGO_AUTH_SOURCE: z.string().trim().min(1).default('admin'),
+    MONGO_ROOT_USERNAME: z.string().trim().optional(),
+    MONGO_ROOT_PASSWORD: z.string().optional(),
     JWT_ACCESS_SECRET: z.string().min(16, 'JWT_ACCESS_SECRET must be at least 16 characters long'),
     JWT_ACCESS_EXPIRES_IN: z
       .string()
@@ -91,6 +230,82 @@ export const envSchema = z
     LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   })
   .superRefine((data, ctx) => {
+    const hasMongoUri = Boolean(data.MONGODB_URI && data.MONGODB_URI.length > 0);
+    const hasMongoHost = Boolean(data.MONGO_HOST && data.MONGO_HOST.length > 0);
+    const hasMongoCredentials = Boolean(
+      data.MONGO_ROOT_USERNAME &&
+      data.MONGO_ROOT_USERNAME.length > 0 &&
+      data.MONGO_ROOT_PASSWORD &&
+      data.MONGO_ROOT_PASSWORD.length > 0,
+    );
+
+    if (hasMongoUri && !MONGODB_URI_REGEX.test(data.MONGODB_URI!)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MONGODB_URI'],
+        message: 'MONGODB_URI must start with mongodb:// or mongodb+srv://',
+      });
+    }
+
+    if (hasMongoHost && !hasMongoCredentials && !hasMongoUri) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MONGO_ROOT_PASSWORD'],
+        message:
+          'MONGO_ROOT_USERNAME and MONGO_ROOT_PASSWORD are required when MONGO_HOST is set without MONGODB_URI',
+      });
+    }
+
+    if (!hasMongoHost && !hasMongoUri) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MONGODB_URI'],
+        message:
+          'MONGODB_URI is required (or set MONGO_HOST with MONGO_ROOT_USERNAME and MONGO_ROOT_PASSWORD)',
+      });
+    }
+
+    if (data.NODE_ENV === 'production') {
+      if (hasMongoHost && hasMongoCredentials) {
+        if (PLACEHOLDER_SECRET_REGEX.test(data.MONGO_ROOT_USERNAME!)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['MONGO_ROOT_USERNAME'],
+            message: 'MONGO_ROOT_USERNAME must not use a placeholder value in production',
+          });
+        }
+        if (PLACEHOLDER_SECRET_REGEX.test(data.MONGO_ROOT_PASSWORD!)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['MONGO_ROOT_PASSWORD'],
+            message: 'MONGO_ROOT_PASSWORD must not use a placeholder value in production',
+          });
+        }
+        if (data.MONGO_ROOT_PASSWORD!.length < MIN_PROD_MONGO_PASSWORD_LENGTH) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['MONGO_ROOT_PASSWORD'],
+            message: `MONGO_ROOT_PASSWORD must be at least ${MIN_PROD_MONGO_PASSWORD_LENGTH} characters in production`,
+          });
+        }
+      } else if (hasMongoUri && hasPlaceholderMongoCredentials(data.MONGODB_URI!)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['MONGODB_URI'],
+          message: 'MONGODB_URI must not contain placeholder credentials in production',
+        });
+      }
+    }
+
+    const trustProxyResult = parseTrustProxy(data.TRUST_PROXY, data.NODE_ENV);
+    if (!trustProxyResult.valid) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['TRUST_PROXY'],
+        message: trustProxyResult.message,
+      });
+    }
+
     if (data.JWT_ACCESS_SECRET === data.JWT_REFRESH_SECRET) {
       ctx.addIssue({
         code: 'custom',
@@ -195,8 +410,33 @@ export const envSchema = z
       return checked.valid ? checked.normalized : origin;
     });
 
+    const resolvedMongoUri =
+      data.MONGO_HOST &&
+      data.MONGO_ROOT_USERNAME &&
+      data.MONGO_ROOT_PASSWORD &&
+      data.MONGO_ROOT_PASSWORD.length > 0
+        ? buildMongoUri({
+            username: data.MONGO_ROOT_USERNAME,
+            password: data.MONGO_ROOT_PASSWORD,
+            host: data.MONGO_HOST,
+            port: data.MONGO_PORT,
+            database: data.MONGO_DB,
+            authSource: data.MONGO_AUTH_SOURCE,
+          })
+        : data.MONGODB_URI!;
+
+    const trustProxyResult = parseTrustProxy(data.TRUST_PROXY, data.NODE_ENV);
+    const trustProxy = trustProxyResult.valid
+      ? trustProxyResult.value
+      : data.NODE_ENV === 'production'
+        ? 1
+        : false;
+
     return {
       ...data,
+      MONGODB_URI: resolvedMongoUri,
+      TRUST_PROXY: trustProxy,
+      ENABLE_HSTS: data.ENABLE_HSTS === 'true',
       CORS_ORIGIN: normalizedOrigins.join(','),
     };
   });
