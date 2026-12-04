@@ -10,7 +10,7 @@ import type { AccessTokenPayload, ApiSuccessResponse } from '@trello/types';
 import { ApiClientError, normalizeApiError } from '../utils/apiError';
 import { tokenStore as defaultTokenStore } from './tokenStore';
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL ?? '/api/v1';
+export const API_BASE_URL = import.meta.env.VITE_API_URL?.trim() || '/api/v1';
 
 const AUTH_PUBLIC_ENDPOINTS = new Set([
   '/auth/login',

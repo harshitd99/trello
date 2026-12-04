@@ -5,11 +5,14 @@ import {
   type EnvSource,
   type LogLevel,
   type NodeEnv,
+  type TrustProxySetting,
 } from './env.js';
 
 export interface ServerConfig {
   readonly host: string;
   readonly port: number;
+  readonly trustProxy: TrustProxySetting;
+  readonly hstsEnabled: boolean;
 }
 
 export interface DatabaseConfig {
@@ -62,6 +65,8 @@ export function buildConfig(env: EnvConfig): AppConfig {
     server: Object.freeze({
       host: env.HOST,
       port: env.PORT,
+      trustProxy: env.TRUST_PROXY,
+      hstsEnabled: env.ENABLE_HSTS,
     }),
     database: Object.freeze({
       uri: env.MONGODB_URI,

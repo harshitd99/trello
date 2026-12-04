@@ -35,7 +35,7 @@ describe('Configuration initialization and server lifecycle', () => {
     const started = await startServer({
       config: {
         ...baseConfig,
-        server: { host: '127.0.0.1', port: 0 },
+        server: { ...baseConfig.server, host: '127.0.0.1', port: 0 },
       },
       connectDb,
       disconnectDb,
@@ -76,7 +76,7 @@ describe('Configuration initialization and server lifecycle', () => {
       startServer({
         config: {
           ...baseConfig,
-          server: { host: '127.0.0.1', port: 0 },
+          server: { ...baseConfig.server, host: '127.0.0.1', port: 0 },
         },
         connectDb,
         disconnectDb,

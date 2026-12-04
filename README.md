@@ -1280,21 +1280,24 @@ CORS_ORIGIN=http://localhost:5173
 LOG_LEVEL=info
 ```
 
-Authentication environment rules enforced by `@trello/config`:
+Authentication and security environment rules enforced by `@trello/config`:
 
+* `MONGODB_URI` or `MONGO_HOST` + `MONGO_ROOT_USERNAME` + `MONGO_ROOT_PASSWORD`: unified resolution in `@trello/config`. When `MONGO_HOST` and credentials are set, `@trello/config` builds the percent-encoded `mongodb://` URI automatically without requiring a separate `MONGODB_URI`. In production, placeholder credentials and `MONGO_ROOT_PASSWORD` values shorter than 12 characters are rejected.
 * `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` must be distinct (`>= 16` chars in development/test, `>= 32` non-placeholder chars in production).
 * `JWT_ACCESS_EXPIRES_IN` and `JWT_REFRESH_EXPIRES_IN` control token lifetimes and cookie `Max-Age`.
 * `JWT_ISSUER` and `JWT_AUDIENCE` are optional; when configured, tokens are signed and verified against them.
 * `BCRYPT_SALT_ROUNDS` configures bcrypt hashing cost (range `4–15`, default `12`, minimum `10` in production).
+* `TRUST_PROXY` configures Express `trust proxy` (`false` by default in development/test, `1` by default in production; accepts `false`, hop counts `0–10`, or trusted IP/CIDR/preset lists; wildcard `true` is rejected).
+* `ENABLE_HSTS` (default `false`) keeps `Strict-Transport-Security` disabled on plain HTTP Express responses. Keep `false` when Nginx terminates HTTPS (Phase 19) and set `true` only if TLS terminates at an external load balancer in front of HTTP Nginx.
 
-Local development loads the root `.env` file via Node's native `--env-file-if-exists=../../.env` flag in `@trello/api`'s `dev` script (`tsx watch --env-file-if-exists=../../.env src/server.ts`). Docker Compose injects `.env` via `env_file`, and production deployments must inject environment variables directly (with an explicit non-localhost `CORS_ORIGIN`).
+Local development loads the root `.env` file via Node's native `--env-file-if-exists=../../.env` flag in `@trello/api`'s `dev` script (`tsx watch --env-file-if-exists=../../.env src/server.ts`). Development Compose injects `.env`, whereas production Compose (`docker-compose.prod.yml`) requires explicit production environment variables (see `.env.production.example`) and a non-localhost `CORS_ORIGIN`.
 
 ### Frontend Environment Variables (`apps/web`)
 
 | Variable          | Default                               | Purpose |
 | ----------------- | ------------------------------------- | ------- |
-| `VITE_API_URL`    | `/api/v1`                             | Base URL for Axios requests. Defaults to `/api/v1`, which is proxied to the API by Vite dev server (`http://localhost:4000`) and Nginx. |
-| `VITE_SOCKET_URL` | `window.location.origin` (or `:4000`) | Socket.IO server URL (used in Phase 15 realtime integration). |
+| `VITE_API_URL`    | `/api/v1`                             | **Build-time** base URL for Axios requests (baked into `dist/` during `vite build`, not read at container runtime). |
+| `VITE_SOCKET_URL` | `window.location.origin` (or `:4000`) | **Build-time** Socket.IO server URL (baked into `dist/` during `vite build`; omit for same-origin proxy routing). |
 
 Never commit `.env`.
 
@@ -1558,52 +1561,42 @@ Prettier
 
 # Docker
 
-Docker is part of the planned deployment architecture. Use the commands below only after the Dockerfiles and Compose configuration in Phase 18 have been implemented; the presence of these instructions does not imply that a working deployment is already available.
-
-Conceptually:
+The containerized stack uses four dedicated services:
 
 ```text
-                    Internet
-                       │
-                       ▼
-                    Nginx
-                 ┌─────┴─────┐
-                 │           │
-                 ▼           ▼
-             Frontend      Backend
-                              │
-                              ▼
-                           MongoDB
+                    Internet / Host
+                           │
+                           ▼
+                    Nginx (reverse proxy)
+                     ┌─────┴─────┐
+                     │           │
+                     ▼           ▼
+              Web (:8080)    API (:4000, 1 replica)
+             (static SPA)        │
+                                 ▼
+                           MongoDB (:27017)
 ```
 
 ---
 
 ## Docker Services
 
-The production-oriented environment can contain:
-
-```text
-Frontend
-Backend
-MongoDB
-Nginx
-```
+* `nginx` (`nginx:1.27-alpine`): Public entry point on `:80` (TLS `:443` configured in Phase 19), proxying `/` to `web:8080` and `/api/` + `/socket.io/` to `api:4000`.
+* `web` (`infrastructure/docker/web.Dockerfile`): Multi-stage build compiling `@trello/web` with Vite (`VITE_API_URL` / `VITE_SOCKET_URL` build args) and serving static assets via `nginxinc/nginx-unprivileged:1.27-alpine` as a non-root user on port `8080`. Independently buildable and testable (`GET /healthz`).
+* `api` (`infrastructure/docker/api.Dockerfile`): Multi-stage `node:22-alpine` build compiling workspace dependencies, pruning devDependencies via `pnpm --filter @trello/api deploy --prod --legacy --offline`, and running `node dist/server.js` as non-root user `node` with `HEALTHCHECK` on `/health/ready` and graceful `SIGTERM` handling.
+* `mongo` (`mongo:8`): Persistent database volume (`mongo_data` in dev, `mongo_prod_data` in prod).
 
 ---
 
-## Start Docker
+## Development Compose (`docker-compose.yml`)
 
-```bash
-docker compose up --build
-```
-
-Background:
+Development Compose uses `.env` (binding `mongo` to `127.0.0.1:27017` for host-side tests/tooling and exposing the full app through `nginx` on `http://localhost`):
 
 ```bash
 docker compose up -d --build
 ```
 
-Stop:
+Stop (preserves `mongo_data` volume):
 
 ```bash
 docker compose down
@@ -1614,6 +1607,29 @@ Logs:
 ```bash
 docker compose logs -f
 ```
+
+## Production-Like Compose (`docker-compose.prod.yml`)
+
+Production Compose never loads a development `.env` automatically and enforces network isolation:
+
+* `mongo` and `api` expose **no** host ports; `mongo` sits on `backend_internal` (`internal: true`), `api` and `web` sit on `proxy_internal` (`internal: true`), and only `nginx` binds host ports on `public`.
+* `api` is pinned to `replicas: 1` while Socket.IO presence (`BoardPresenceRegistry`) and rate-limit stores remain in process memory.
+
+Copy `.env.production.example` to `.env.production` with strong non-placeholder secrets and an explicit HTTPS `CORS_ORIGIN`, then validate and start:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production config
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+```
+
+### Standalone MongoDB Transaction Limitation & Production Strategy
+
+The bundled `mongo:8` Compose service runs as a **standalone** node. As implemented in `apps/api/src/database/transaction.ts`, multi-document write paths automatically fall back to `compensating_fallback` on standalone topologies and **do not** provide multi-document ACID transaction guarantees.
+
+For production ACID multi-document transactions:
+
+* Use a managed MongoDB replica set (e.g., MongoDB Atlas `mongodb+srv://...`) or a self-hosted 3-node / single-node initialized replica set (`--replSet rs0` + keyfile).
+* Leave `MONGO_HOST` empty and supply the replica-set connection string via `MONGODB_URI`.
 
 ---
 
@@ -1772,7 +1788,7 @@ The implementation tracker is the **source of truth for project progress**.
 | Activity                | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Real-Time Collaboration | 🔵 Verified (Socket.IO server, JWT/room authz, revocation eviction, presence, React Query sync, & two-user live browser E2E verified; CI E2E pending) |
 | Automated Testing       | 🔵 Verified (unit, RTL, Supertest, Socket.IO, & live `mongo:8` CI workflow verified; interactive browser E2E verified) |
-| Docker                  | 🟡 In Progress (deployment readiness not verified) |
+| Docker                  | 🟡 Phase 18 implemented & Compose/build validated (live container smoke tests pending Docker daemon access) |
 | Nginx                   | 🟡 In Progress (deployment readiness not verified) |
 | CI/CD                   | 🟡 In Progress (workflow readiness not verified) |
 | Production Deployment   | ⬜ Not Started                              |
@@ -2437,32 +2453,30 @@ The implementation tracker is the **source of truth for project progress**.
 
 ## Backend
 
-* [ ] Backend Dockerfile
-* [ ] Production build
-* [ ] Production runtime
-* [ ] Environment configuration
+* [x] Backend Dockerfile (`infrastructure/docker/api.Dockerfile`, multi-stage, pruned prod deps, non-root `node` user, `HEALTHCHECK`, `SIGTERM` handling)
+* [x] Production build & `pnpm deploy --prod --legacy --offline` bundle verified
+* [ ] Production container runtime & native `bcrypt` smoke test inside built image (pending Docker daemon access)
+* [x] Unified environment configuration (`MONGODB_URI` / `MONGO_HOST`, `TRUST_PROXY`, `ENABLE_HSTS`)
 
 ## Frontend
 
-* [ ] Frontend Dockerfile
-* [ ] Production build
-* [ ] Static asset serving
+* [x] Frontend Dockerfile (`infrastructure/docker/web.Dockerfile`, non-root `nginxinc/nginx-unprivileged`, Vite build-time args)
+* [x] Production build
+* [x] Static asset serving (`infrastructure/docker/web.nginx.conf`)
 
 ## Database
 
-* [ ] MongoDB container
-* [ ] Persistent volume
-* [ ] Database configuration
+* [x] MongoDB container (`mongo:8` + authenticated healthcheck)
+* [x] Persistent volume (`mongo_data` / `mongo_prod_data`)
+* [x] Database configuration & standalone transaction limitations documented
 
 ## Compose
 
-* [ ] Docker Compose configuration
-* [ ] Frontend service
-* [ ] Backend service
-* [ ] MongoDB service
-* [ ] Network configuration
-* [ ] Environment configuration
-* [ ] Health checks
+* [x] Separate development (`docker-compose.yml`) and production-like (`docker-compose.prod.yml`) Compose configurations
+* [x] Frontend static service (`web`), Backend service (`api`, 1 replica), Reverse proxy (`nginx`), MongoDB service (`mongo`)
+* [x] Internal network isolation (`backend_internal`, `proxy_internal`, `public`) with no public `mongo`/`api` ports in prod
+* [x] Explicit environment configuration (`.env.production.example`)
+* [x] Health checks (`docker compose config` validated; live container startup pending Docker daemon access)
 
 ---
 

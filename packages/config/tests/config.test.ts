@@ -41,7 +41,12 @@ describe('@trello/config', () => {
     expect(config.isDevelopment).toBe(true);
     expect(config.isTest).toBe(false);
     expect(config.isProduction).toBe(false);
-    expect(config.server).toEqual({ host: '0.0.0.0', port: 4000 });
+    expect(config.server).toEqual({
+      host: '0.0.0.0',
+      port: 4000,
+      trustProxy: false,
+      hstsEnabled: false,
+    });
     expect(config.database).toEqual({ uri: 'mongodb://localhost:27017/trello' });
     expect(config.jwt).toEqual({
       accessSecret: 'dev-access-secret-123456',
@@ -204,5 +209,76 @@ describe('@trello/config', () => {
         BCRYPT_SALT_ROUNDS: '8',
       }),
     ).toThrow(/at least 10 in production/);
+  });
+
+  it('resolves MongoDB URI from MONGO_HOST without requiring MONGODB_URI and enforces prod credential rules', () => {
+    const dockerConfig = loadConfig({
+      NODE_ENV: 'production',
+      MONGO_HOST: 'mongo',
+      MONGO_PORT: '27017',
+      MONGO_DB: 'trello',
+      MONGO_AUTH_SOURCE: 'admin',
+      MONGO_ROOT_USERNAME: 'trello_admin',
+      MONGO_ROOT_PASSWORD: 'StrongMongoPass#2026!',
+      JWT_ACCESS_SECRET: PROD_ENV.JWT_ACCESS_SECRET,
+      JWT_REFRESH_SECRET: PROD_ENV.JWT_REFRESH_SECRET,
+      CORS_ORIGIN: 'https://app.example.com',
+    });
+
+    expect(dockerConfig.database.uri).toBe(
+      'mongodb://trello_admin:StrongMongoPass%232026!@mongo:27017/trello?authSource=admin',
+    );
+    expect(dockerConfig.server.trustProxy).toBe(1);
+    expect(dockerConfig.server.hstsEnabled).toBe(false);
+
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'development',
+        JWT_ACCESS_SECRET: DEV_ENV.JWT_ACCESS_SECRET,
+        JWT_REFRESH_SECRET: DEV_ENV.JWT_REFRESH_SECRET,
+      }),
+    ).toThrow(/MONGODB_URI is required/);
+
+    expect(() =>
+      parseEnv({
+        NODE_ENV: 'development',
+        MONGO_HOST: 'mongo',
+        JWT_ACCESS_SECRET: DEV_ENV.JWT_ACCESS_SECRET,
+        JWT_REFRESH_SECRET: DEV_ENV.JWT_REFRESH_SECRET,
+      }),
+    ).toThrow(/MONGO_ROOT_USERNAME and MONGO_ROOT_PASSWORD are required/);
+
+    expect(() =>
+      parseEnv({
+        ...PROD_ENV,
+        MONGODB_URI: undefined,
+        MONGO_HOST: 'mongo',
+        MONGO_ROOT_USERNAME: 'replace-with-user',
+        MONGO_ROOT_PASSWORD: 'StrongMongoPass#2026!',
+      }),
+    ).toThrow(/placeholder value in production/);
+
+    expect(() =>
+      parseEnv({
+        ...PROD_ENV,
+        MONGODB_URI: undefined,
+        MONGO_HOST: 'mongo',
+        MONGO_ROOT_USERNAME: 'trello_admin',
+        MONGO_ROOT_PASSWORD: 'short',
+      }),
+    ).toThrow(/at least 12 characters in production/);
+  });
+
+  it('validates TRUST_PROXY and ENABLE_HSTS safely', () => {
+    expect(loadConfig({ ...DEV_ENV, TRUST_PROXY: '1' }).server.trustProxy).toBe(1);
+    expect(loadConfig({ ...DEV_ENV, TRUST_PROXY: '0' }).server.trustProxy).toBe(false);
+    expect(loadConfig({ ...PROD_ENV, TRUST_PROXY: 'loopback, 10.0.0.0/8' }).server.trustProxy).toBe(
+      'loopback,10.0.0.0/8',
+    );
+    expect(loadConfig({ ...PROD_ENV, ENABLE_HSTS: 'true' }).server.hstsEnabled).toBe(true);
+
+    expect(() => parseEnv({ ...DEV_ENV, TRUST_PROXY: 'true' })).toThrow(/must not be "true"/);
+    expect(() => parseEnv({ ...DEV_ENV, TRUST_PROXY: '99' })).toThrow(/between 0 and 10/);
+    expect(() => parseEnv({ ...DEV_ENV, TRUST_PROXY: 'invalid-proxy' })).toThrow(/TRUST_PROXY/);
   });
 });

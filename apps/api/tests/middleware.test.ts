@@ -15,15 +15,56 @@ import { AppError } from '../src/utils/errors.js';
 import { createTestConfig } from './helpers/test-config.js';
 
 describe('Middleware and error handling', () => {
-  it('applies helmet security headers and disables x-powered-by', async () => {
-    const app = createApp({ config: createTestConfig() });
+  it('applies helmet security headers, disables x-powered-by, and emits HSTS only when enabled', async () => {
+    const httpApp = createApp({ config: createTestConfig() });
 
-    const response = await request(app).get('/health');
+    const httpResponse = await request(httpApp).get('/health');
 
-    expect(response.status).toBe(200);
-    expect(response.headers['x-powered-by']).toBeUndefined();
-    expect(response.headers['x-content-type-options']).toBe('nosniff');
-    expect(response.headers['x-frame-options']).toBe('SAMEORIGIN');
+    expect(httpResponse.status).toBe(200);
+    expect(httpResponse.headers['x-powered-by']).toBeUndefined();
+    expect(httpResponse.headers['x-content-type-options']).toBe('nosniff');
+    expect(httpResponse.headers['x-frame-options']).toBe('SAMEORIGIN');
+    expect(httpResponse.headers['strict-transport-security']).toBeUndefined();
+
+    const httpsApp = createApp({
+      config: createTestConfig({ ENABLE_HSTS: 'true' }),
+    });
+    const httpsResponse = await request(httpsApp).get('/health');
+    expect(httpsResponse.headers['strict-transport-security']).toContain('max-age=31536000');
+  });
+
+  it('honors configured trustProxy hops for client IP resolution and rate-limit keying', async () => {
+    const untrustedApp = createApp({
+      config: createTestConfig({ TRUST_PROXY: 'false' }),
+      rateLimit: { windowMs: 60_000, limit: 1 },
+    });
+    expect(untrustedApp.get('trust proxy')).toBe(false);
+
+    // Without trust proxy, different X-Forwarded-For headers share the socket IP bucket.
+    const untrustedFirst = await request(untrustedApp)
+      .get('/api/v1/unknown')
+      .set('X-Forwarded-For', '203.0.113.10');
+    const untrustedSecond = await request(untrustedApp)
+      .get('/api/v1/unknown')
+      .set('X-Forwarded-For', '203.0.113.11');
+    expect(untrustedFirst.status).toBe(404);
+    expect(untrustedSecond.status).toBe(429);
+
+    const trustedApp = createApp({
+      config: createTestConfig({ TRUST_PROXY: '1' }),
+      rateLimit: { windowMs: 60_000, limit: 1 },
+    });
+    expect(trustedApp.get('trust proxy')).toBe(1);
+
+    // With 1 trusted proxy hop, distinct X-Forwarded-For client IPs receive separate buckets.
+    const trustedFirst = await request(trustedApp)
+      .get('/api/v1/unknown')
+      .set('X-Forwarded-For', '203.0.113.10');
+    const trustedSecond = await request(trustedApp)
+      .get('/api/v1/unknown')
+      .set('X-Forwarded-For', '203.0.113.11');
+    expect(trustedFirst.status).toBe(404);
+    expect(trustedSecond.status).toBe(404);
   });
 
   it('enforces configured CORS origins', async () => {
