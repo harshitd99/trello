@@ -1229,6 +1229,24 @@ POST   /api/v1/cards/:cardId/labels/:labelId    Attach a board label to a card (
 DELETE /api/v1/cards/:cardId/labels/:labelId    Detach a board label from a card
 ```
 
+## Activity
+
+```text
+GET    /api/v1/organizations/:organizationId/activity   List organization-wide activity feed (requires organization:read)
+GET    /api/v1/boards/:boardId/activity                 List board-scoped activity feed (requires board:read)
+GET    /api/v1/cards/:cardId/activity                   List card-scoped activity feed (requires card:read)
+```
+
+## Notifications
+
+```text
+GET    /api/v1/notifications                            List current user's notifications (supports ?unreadOnly=true|false)
+GET    /api/v1/notifications/unread-count               Get unread notification count for header badge
+PATCH  /api/v1/notifications/read-all                   Mark all unread notifications read for current user
+PATCH  /api/v1/notifications/:notificationId/read       Mark a single owned notification read (recipient ownership enforced)
+DELETE /api/v1/notifications/:notificationId            Delete an owned notification (recipient ownership enforced)
+```
+
 The API surface may evolve as individual features are implemented.
 
 ---
@@ -1747,11 +1765,11 @@ The implementation tracker is the **source of truth for project progress**.
 | Members                 | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Boards                  | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Lists                   | 🔵 Verified (backend + live MongoDB 8 + manual live browser E2E verified; automated CI E2E suite pending) |
-| Cards                   | 🔵 Verified (backend + live MongoDB 8 + cross-phase + manual live browser E2E verified; card activity & CI E2E pending) |
+| Cards                   | 🔵 Verified (backend + live MongoDB 8 + cross-phase + card activity + manual live browser E2E verified; CI E2E pending) |
 | Comments                | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Labels                  | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
-| Notifications           | ⬜ Not Started                              |
-| Activity                | ⬜ Not Started                              |
+| Notifications           | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
+| Activity                | 🔵 Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending) |
 | Real-Time Collaboration | ⬜ Not Started                              |
 | Automated Testing       | 🟡 In Progress (unit, RTL, Supertest, & live MongoDB 8 suites; CI browser E2E pending) |
 | Docker                  | 🟡 In Progress (deployment readiness not verified) |
@@ -2166,7 +2184,7 @@ The implementation tracker is the **source of truth for project progress**.
 * [x] Card modal
 * [x] Card movement
 * [x] Card assignment
-* [ ] Card activity
+* [x] Card activity
 * [x] Permission-aware actions
 
 ## Tests
@@ -2225,58 +2243,62 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 13 — Activity
 
+> Status update: Phase 13 is **Implemented and Verified (`🔵`)**. `ActivityModel` and `MongooseActivityRepository` persist structured domain events emitted from Members, Boards, Lists, Cards, Comments, and Labels (`onDomainEvent` hooks via `domain-events.ts`), expose Phase 5 authorized organization/board/card activity feeds, render inside `DashboardPage` (`Workspace activity`), `BoardPage` (`Board activity` tab), and `CardDetailModal` (`Card activity`), and are covered by Supertest, live MongoDB 8, RTL, and manual live browser E2E checks.
+
 ## Backend
 
-* [ ] Activity model
-* [ ] Activity service
-* [ ] Activity creation
-* [ ] Activity retrieval
-* [ ] Activity authorization
+* [x] Activity model
+* [x] Activity service
+* [x] Activity creation
+* [x] Activity retrieval
+* [x] Activity authorization
 
 ## Activity Events
 
-* [ ] Board created
-* [ ] Board updated
-* [ ] List created
-* [ ] List updated
-* [ ] Card created
-* [ ] Card updated
-* [ ] Card moved
-* [ ] Card assigned
-* [ ] Comment created
-* [ ] Member added
-* [ ] Member removed
+* [x] Board created
+* [x] Board updated
+* [x] List created
+* [x] List updated
+* [x] Card created
+* [x] Card updated
+* [x] Card moved
+* [x] Card assigned
+* [x] Comment created
+* [x] Member added
+* [x] Member removed
 
 ## Frontend
 
-* [ ] Activity feed
-* [ ] Card activity
-* [ ] Activity formatting
+* [x] Activity feed
+* [x] Card activity
+* [x] Activity formatting
 
 ---
 
 # Phase 14 — Notifications
 
+> Status update: Phase 14 is **Implemented and Verified (`🔵`)**. `NotificationModel`, `MongooseNotificationRepository`, and `NotificationService` dispatch deduplicated, self-suppressed notifications on organization/board member additions, card assignments, card comments, and card moves, enforce strict `recipientId === actor.id` ownership checks (`403`/`404`), power the header `NotificationBellMenu` (unread badge, unread-only filter, mark read / mark all read / delete), and are verified by Supertest, live MongoDB 8, RTL, and manual live browser E2E checks.
+
 ## Backend
 
-* [ ] Notification model
-* [ ] Notification service
-* [ ] Create notification
-* [ ] List notifications
-* [ ] Mark as read
-* [ ] Delete notification
+* [x] Notification model
+* [x] Notification service
+* [x] Create notification
+* [x] List notifications
+* [x] Mark as read
+* [x] Delete notification
 
 ## Frontend
 
-* [ ] Notification center
-* [ ] Notification badge
-* [ ] Notification list
-* [ ] Read/unread state
+* [x] Notification center
+* [x] Notification badge
+* [x] Notification list
+* [x] Read/unread state
 
 ## Tests
 
-* [ ] Notification tests
-* [ ] Notification authorization
+* [x] Notification tests
+* [x] Notification authorization
 
 ---
 
@@ -2616,6 +2638,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Cards CRUD, two-phase ordering, cross-list move rollback & barrier concurrency tests, cascades, viewer/assignee guards against live MongoDB 8, and manual live browser-to-API-to-MongoDB E2E flow (automated CI browser E2E pending) | 🔵 |
 | 2026-12-04 | Phase 11–12  | Sprint A fast-track: implemented Comments (`CommentModel`, `MongooseCommentRepository`, author/admin policy wiring, card move/delete cascades, `CardCommentsSection`) and Labels (`LabelModel` with unique per-board normalized name, `$pull` detach cascade, cross-board IDOR guards, `BoardLabelsManager`, `CardLabelPicker`, card chips & filtering) | 🟢 |
 | 2026-12-04 | Verification | Verified Comments & Labels HTTP/authz/cascade suites, live MongoDB 8 concurrent uniqueness/detachment/failure-injection checks, frontend RTL suites, and manual live browser-to-API-to-MongoDB E2E flow | 🔵 |
+| 2026-12-04 | Phase 13–14  | Sprint B fast-track: implemented Activity (`ActivityModel`, `MongooseActivityRepository`, domain event emission across Members/Boards/Lists/Cards/Comments/Labels, org/board/card activity feeds) and Notifications (`NotificationModel`, `MongooseNotificationRepository`, strict `recipientId === actor.id` ownership guards, self-suppression & recipient deduplication, `NotificationBellMenu` popover & badge) | 🟢 |
+| 2026-12-04 | Verification | Verified Activity & Notifications HTTP/authz/cascade/ownership suites against live MongoDB 8, RTL suites (`ActivityNotifications.test.tsx`), and two-user manual live browser-to-API-to-MongoDB E2E flows across desktop and `390x844` mobile viewports | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2623,7 +2647,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Phases 3–12 (Auth, Authorization, Organizations, Members, Boards, Lists, Cards, Comments, and Labels) are implemented and verified against automated Vitest/Supertest/RTL suites and live `mongo:8` integration runs, including manual live browser-to-API-to-MongoDB verification for Lists, Cards, Comments, and Labels. The next fast-track milestone is **Sprint B: Phase 13 (Activity) + Phase 14 (Notifications)**, followed by **Sprint C: Phase 15 (Real-Time Collaboration)** and automated CI browser E2E in Phase 17.
+Phases 3–14 (Auth, Authorization, Organizations, Members, Boards, Lists, Cards, Comments, Labels, Activity, and Notifications) are implemented and verified against automated Vitest/Supertest/RTL suites and live `mongo:8` integration runs, including manual live browser-to-API-to-MongoDB verification for Lists, Cards, Comments, Labels, Activity, and Notifications. The next fast-track milestone is **Sprint C: Phase 15 (Real-Time Collaboration)**, followed by UX polish and automated CI browser E2E in Phase 17.
 
 ```text
 Current Focus
@@ -2635,7 +2659,7 @@ Current Focus
 │   └── Implemented; dedicated live browser-to-API/MongoDB acceptance checks remain
 │
 ├── Phase 5 — Authorization
-│   └── Verified against live HTTP API + MongoDB 8 (Phases 6–12 wired)
+│   └── Verified against live HTTP API + MongoDB 8 (Phases 6–14 wired)
 │
 ├── Phase 6 — Organizations
 │   └── Backend + live MongoDB 8 verified; frontend implemented (dedicated live browser E2E pending)
@@ -2650,7 +2674,7 @@ Current Focus
 │   └── Verified (backend + live MongoDB 8 + manual live browser E2E verified; automated CI browser E2E pending)
 │
 ├── Phase 10 — Cards
-│   └── Verified (backend + live MongoDB 8 + cross-phase + manual live browser E2E verified; Card activity deferred to Phase 13; CI browser E2E pending)
+│   └── Verified (backend + live MongoDB 8 + cross-phase + card activity + manual live browser E2E verified; CI browser E2E pending)
 │
 ├── Phase 11 — Comments
 │   └── Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI browser E2E pending)
@@ -2658,15 +2682,21 @@ Current Focus
 ├── Phase 12 — Labels
 │   └── Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI browser E2E pending)
 │
-└── Sprint B: Phases 13–14 (Activity & Notifications)
-    └── Next fast-track implementation sprint
+├── Phase 13 — Activity
+│   └── Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending)
+│
+├── Phase 14 — Notifications
+│   └── Verified (backend + live MongoDB 8 + RTL + manual live browser E2E verified; CI E2E pending)
+│
+└── Sprint C: Phase 15 (Real-Time Collaboration)
+    └── Next fast-track implementation sprint (Socket.IO auth, rooms, live sync)
 ```
 
 ## Known Limitations & Operational Assumptions
 
 * **Standalone MongoDB Multi-Collection Cascades:** On standalone `mongo:8` without replica-set transactions, parent deletion (`OrganizationService.deleteOrganization`, `BoardService.deleteBoard`, `ListService.deleteList`) deletes/compacts the parent resource first and then runs child cascade cleanup inside `try/catch`, failing loudly (`500 INTERNAL_ERROR`) with structured logs if cleanup fails rather than ignoring orphaned child records. Recovering from a rare mid-cascade failure on standalone MongoDB requires operator reconciliation or replica-set transactions.
 * **List/Card Position Isolation (`TEMP_POSITION_OFFSET = 1_000_000`):** Two-phase reordering and moves reserve temporary positions at `1_000_000 + offset` and bound-retry when encountering temporary slots. This assumes fewer than `1_000_000` active/archived items in a single ordering scope (`boardId` for lists, `listId` for cards) and treats stranded failed-rollback temporary positions identically to transient in-flight moves until resolved.
-* **Manual vs Automated Browser E2E:** Browser E2E verification for Lists and Cards was conducted interactively against the live Express + Vite + `mongo:8` stack rather than a repeatable Playwright/Cypress CI suite (scheduled for Phase 17).
+* **Manual vs Automated Browser E2E:** Browser E2E verification for Lists, Cards, Comments, Labels, Activity, and Notifications was conducted interactively against the live Express + Vite + `mongo:8` stack rather than a repeatable Playwright/Cypress CI suite (scheduled for Phase 17).
 
 Update this section whenever the active phase changes.
 
@@ -2697,12 +2727,13 @@ The security design covers the following controls. Current implementation status
 * Board and board-membership routes with dual org+board membership enforcement, organization-viewer mutation blocks, atomic concurrency guards, and org/member deletion cascades
 * List routes (`/api/v1/boards/:boardId/lists`, `/api/v1/lists/:listId`) reusing Phase 5 `AuthorizationService` (dual org+board membership checks, viewer mutation blocks, cross-board IDOR reorder rejection, two-phase position reorder concurrency guards, and board/org deletion cascades)
 * Card routes (`/api/v1/boards/:boardId/cards`, `/api/v1/lists/:listId/cards`, `/api/v1/cards/:cardId`, `/api/v1/cards/:cardId/move`) reusing Phase 5 `AuthorizationService` (dual org+board membership checks, viewer mutation blocks, `CARD_ASSIGN` enforcement, cross-board move/target-list IDOR guards, active-org-member assignee validation, two-phase move concurrency/rollback guards, and list/board/org/member cascades)
+* Comment & Label routes (`/api/v1/cards/:cardId/comments`, `/api/v1/comments/:commentId`, `/api/v1/boards/:boardId/labels`, `/api/v1/labels/:labelId`, `/api/v1/cards/:cardId/labels/:labelId`) enforcing author/admin comment moderation, cross-board label IDOR checks, and parent cascades
+* Activity & Notification routes (`/api/v1/organizations/:organizationId/activity`, `/api/v1/boards/:boardId/activity`, `/api/v1/cards/:cardId/activity`, `/api/v1/notifications/*`) enforcing Phase 5 workspace/board/card read permissions and strict `recipientId === actor.id` ownership guards
 
 **Planned, not yet implemented:**
 
-* Concrete comment/label route & MongoDB repository wiring (Phases 11–12)
-* Socket authentication and authorization
-* Full permission-aware frontend workflows across upcoming domain modules
+* Socket authentication and authorization (Phase 15)
+* UX polish, offline/error boundaries, and automated CI browser E2E (Phases 16–17)
 
 ---
 
