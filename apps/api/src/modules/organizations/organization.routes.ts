@@ -30,6 +30,7 @@ export interface OrganizationModuleOptions {
   authorizationService?: AuthorizationService;
   organizationService?: OrganizationService;
   generateSlugSuffix?: () => string;
+  onOrganizationDeleted?: (organizationId: string) => Promise<unknown>;
 }
 
 export interface CreateOrganizationRouterOptions extends OrganizationModuleOptions {
@@ -74,6 +75,7 @@ export function createOrganizationModule(
       authorizationService,
       logger: options.logger,
       generateSlugSuffix: options.generateSlugSuffix,
+      onOrganizationDeleted: options.onOrganizationDeleted,
     });
 
   const controller = new OrganizationController(organizationService);

@@ -34,6 +34,7 @@ export interface MemberServiceDependencies {
   userRepository: UserRepository;
   authorizationService: AuthorizationService;
   logger?: Logger;
+  onMemberRemoved?: (organizationId: string, userId: string) => Promise<unknown>;
 }
 
 export interface RemoveOrganizationMemberResult {
@@ -53,6 +54,7 @@ export class MemberService {
   private readonly userRepository: UserRepository;
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
+  private readonly onMemberRemoved?: (organizationId: string, userId: string) => Promise<unknown>;
 
   constructor(deps: MemberServiceDependencies) {
     this.organizationRepository = deps.organizationRepository;
@@ -60,6 +62,7 @@ export class MemberService {
     this.userRepository = deps.userRepository;
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
+    this.onMemberRemoved = deps.onMemberRemoved;
   }
 
   async listMembers(
@@ -314,6 +317,10 @@ export class MemberService {
       });
 
       throw AppError.forbidden('Forbidden');
+    }
+
+    if (this.onMemberRemoved) {
+      await this.onMemberRemoved(removed.organizationId, removed.userId);
     }
 
     this.logger.info(

@@ -11,6 +11,10 @@ export interface Board extends Timestamps {
   isArchived: boolean;
 }
 
+export interface BoardSummary extends Board {
+  role: BoardRole;
+}
+
 /**
  * Board membership requires active organization membership, which must be
  * enforced at runtime by backend services, authorization policies, and DB constraints.

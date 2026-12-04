@@ -30,6 +30,7 @@ export interface OrganizationServiceDependencies {
   authorizationService: AuthorizationService;
   logger?: Logger;
   generateSlugSuffix?: () => string;
+  onOrganizationDeleted?: (organizationId: string) => Promise<unknown>;
 }
 
 export interface DeleteOrganizationResult {
@@ -69,12 +70,14 @@ export class OrganizationService {
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
   private readonly generateSlugSuffix: () => string;
+  private readonly onOrganizationDeleted?: (organizationId: string) => Promise<unknown>;
 
   constructor(deps: OrganizationServiceDependencies) {
     this.organizationRepository = deps.organizationRepository;
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
     this.generateSlugSuffix = deps.generateSlugSuffix ?? defaultSlugSuffix;
+    this.onOrganizationDeleted = deps.onOrganizationDeleted;
   }
 
   async createOrganization(
@@ -207,6 +210,10 @@ export class OrganizationService {
     const deleted = await this.organizationRepository.deleteByIdCascade(organizationId);
     if (!deleted) {
       throw AppError.notFound('Organization not found');
+    }
+
+    if (this.onOrganizationDeleted) {
+      await this.onOrganizationDeleted(organizationId);
     }
 
     this.logger.info(

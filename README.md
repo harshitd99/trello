@@ -70,7 +70,7 @@ Use the implementation tracker as the authoritative progress record:
 * **Planned** means it is part of the target design but has not yet been implemented.
 * **Pending verification** means implementation exists, but an important runtime or integration condition has not yet been demonstrated.
 
-The current milestone report records Phases 0–7 as implemented, with backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), and backend organization members (Phase 7) verified against a live running API/persistence layer and `mongo:8` (live browser-to-API acceptance verification for Phases 4, 6, and 7, plus domain CRUD wiring for Phases 8–11 remain pending). Phase 8 (Boards) is the next implementation stage.
+The current milestone report records Phases 0–9 as implemented, with backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), backend organization members (Phase 7), backend boards & board memberships (Phase 8), and backend & frontend lists including live browser-to-API-to-MongoDB E2E flows (Phase 9) verified against a live running API/persistence layer and `mongo:8` (dedicated live browser-to-API acceptance verification for Phases 4, 6, 7, and 8 full workflows, plus domain CRUD wiring for Phases 10–11 remain pending). Phase 10 (Cards) is the next implementation stage.
 
 ---
 
@@ -635,7 +635,7 @@ Shared packages prevent duplicated definitions between the frontend and backend.
 
 # Frontend Architecture
 
-The frontend application (`apps/web/src/`) implements the Phase 4 foundation and authentication module, the Phase 6 organizations module, and the Phase 7 organization members management UI, while the remaining workspace feature directories are planned for upcoming phases:
+The frontend application (`apps/web/src/`) implements the Phase 4 foundation and authentication module, the Phase 6 organizations module, the Phase 7 organization members management UI, the Phase 8 boards dashboard, workspace (`/boards/:boardId`), settings, and board member management UI, and the Phase 9 lists workflow UI inside the board workspace, while the remaining workspace feature directories are planned for upcoming phases:
 
 ```text
 apps/web/src/
@@ -650,7 +650,7 @@ apps/web/src/
 │   │   ├── QueryProvider.tsx   # TanStack Query provider
 │   │   └── queryClient.ts      # Shared QueryClient factory
 │   └── router/
-│       ├── AppRouter.tsx       # BrowserRouter + AppRoutes (/login, /signup, /dashboard)
+│       ├── AppRouter.tsx       # BrowserRouter + AppRoutes (/login, /signup, /dashboard, /boards/:boardId)
 │       ├── ProtectedRoute.tsx  # Session-aware protected route guard
 │       └── PublicRoute.tsx     # Redirects authenticated users away from auth pages
 │
@@ -670,7 +670,9 @@ apps/web/src/
 │       ├── types.ts
 │       └── index.ts
 │   ├── organizations/          # Phase 6 organization CRUD, switcher, workspace card & provider
-│   └── members/                # Phase 7 organization member list, invite form, role & removal UI
+│   ├── members/                # Phase 7 organization member list, invite form, role & removal UI
+│   ├── boards/                 # Phase 8 board dashboard, creation, header, sidebar, settings & members UI
+│   └── lists/                  # Phase 9 list columns, creation, inline rename, reorder, archive & delete UI
 │
 ├── components/                 # Shared UI primitives (Alert, Button, ErrorBoundary, FullPageLoader, Input, Spinner)
 ├── layouts/                    # AuthLayout and authenticated AppLayout
@@ -687,13 +689,13 @@ apps/web/src/
 └── main.tsx
 ```
 
-Planned feature modules (`boards`, `lists`, `cards`, `comments`, `labels`, `notifications`, `activity`, `presence`, and `authorization/`) will be added incrementally in their respective phases.
+Planned feature modules (`cards`, `comments`, `labels`, `notifications`, `activity`, `presence`, and `authorization/`) will be added incrementally in their respective phases.
 
 ---
 
 # Backend Architecture
 
-The following is the target backend structure. The authentication (`auth/`, `users/`), authorization (`authorization/`), organizations (`organizations/`), and organization members (`members/`) modules are implemented; the remaining domain feature modules (`boards`, `lists`, `cards`, `comments`, `labels`, `notifications`, `activity`) remain planned for Phases 8–14.
+The following is the target backend structure. The authentication (`auth/`, `users/`), authorization (`authorization/`), organizations (`organizations/`), organization members (`members/`), boards & board members (`boards/`), and lists (`lists/`) modules are implemented; the remaining domain feature modules (`cards`, `comments`, `labels`, `notifications`, `activity`) remain planned for Phases 10–14.
 
 ```text
 apps/api/src/
@@ -1085,7 +1087,7 @@ Resource Authorization
 
 # Data Model
 
-This is the target domain model. The currently implemented persistence models are `User`, `RefreshToken`, `Organization`, and `OrganizationMembership`; the remaining domain entities (board, board membership, list, card, comment, label, notification, activity) are planned for Phases 7–14.
+This is the target domain model. The currently implemented persistence models are `User`, `RefreshToken`, `Organization`, `OrganizationMembership`, `Board`, `BoardMembership`, and `List`; the remaining domain entities (card, comment, label, notification, activity) are planned for Phases 10–14.
 
 ### Organization Consistency & Transaction Strategy
 
@@ -1131,7 +1133,7 @@ Activity
 
 # API Structure
 
-The API uses versioned REST endpoints. The authentication, organization, and organization member routes below are implemented. The remaining endpoint groups are the planned API surface and will be added with their corresponding feature modules.
+The API uses versioned REST endpoints. The authentication, organization, organization member, board/board-member, and list routes below are implemented. The remaining endpoint groups are the planned API surface and will be added with their corresponding feature modules.
 
 Base:
 
@@ -1169,22 +1171,30 @@ PATCH  /api/v1/organizations/:organizationId/members/:memberId  Update member ro
 DELETE /api/v1/organizations/:organizationId/members/:memberId  Remove member and revoke effective access (requires member:remove)
 ```
 
-## Planned: Boards
+## Boards
 
 ```text
-GET    /boards
-POST   /boards
-GET    /boards/:boardId
-PATCH  /boards/:boardId
-DELETE /boards/:boardId
+GET    /api/v1/boards                           List accessible boards (paginated, filterable by organizationId, includeArchived, search)
+POST   /api/v1/boards                           Create board and creator admin membership (requires board:create)
+GET    /api/v1/boards/:boardId                  Get board details (requires board:read)
+PATCH  /api/v1/boards/:boardId                  Update board name, description, or archive state (requires board:update)
+DELETE /api/v1/boards/:boardId                  Delete board and board memberships (requires board:delete)
+GET    /api/v1/boards/:boardId/members          List board members with pagination (requires board:read)
+POST   /api/v1/boards/:boardId/members          Add active organization member to board (requires board:manage_members)
+GET    /api/v1/boards/:boardId/members/:memberId Get board member details (requires board:read)
+PATCH  /api/v1/boards/:boardId/members/:memberId Update board member role with viewer/self-mod guards (requires board:manage_members)
+DELETE /api/v1/boards/:boardId/members/:memberId Remove board member and revoke board access (requires board:manage_members)
 ```
 
-## Planned: Lists
+## Lists
 
 ```text
-POST   /boards/:boardId/lists
-PATCH  /lists/:listId
-DELETE /lists/:listId
+GET    /api/v1/boards/:boardId/lists            List board lists ordered by position (supports ?includeArchived=true|false; requires list:read)
+POST   /api/v1/boards/:boardId/lists            Create list on board with unique contiguous position (requires list:create)
+PATCH  /api/v1/boards/:boardId/lists/reorder    Reorder active lists on board atomically with two-phase fallback (requires list:update)
+GET    /api/v1/lists/:listId                    Get list details (requires list:read)
+PATCH  /api/v1/lists/:listId                    Update list name, archive status, or position (requires list:update)
+DELETE /api/v1/lists/:listId                    Delete list and compact remaining list positions (requires list:delete)
 ```
 
 ## Planned: Cards
@@ -1711,8 +1721,8 @@ The implementation tracker is the **source of truth for project progress**.
 | Authorization           | 🔵 Verified (live HTTP + MongoDB 8 verified; domain route/DB wiring in Phases 6–11) |
 | Organizations           | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
 | Members                 | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
-| Boards                  | ⬜ Not Started                              |
-| Lists                   | ⬜ Not Started                              |
+| Boards                  | 🔵 Verified (backend + live MongoDB 8 verified; frontend implemented with mocked tests) |
+| Lists                   | 🔵 Verified (backend + live MongoDB 8 + live browser E2E verified) |
 | Cards                   | ⬜ Not Started                              |
 | Comments                | ⬜ Not Started                              |
 | Labels                  | ⬜ Not Started                              |
@@ -1789,8 +1799,8 @@ The implementation tracker is the **source of truth for project progress**.
 * [x] Shared Zod schema infrastructure
 * [x] Authentication schemas
 * [x] Organization schemas (wired and tested in Phase 6)
-* [ ] Board schemas (planned with Phase 8)
-* [ ] List schemas (planned with Phase 9)
+* [x] Board schemas (wired and tested in Phase 8)
+* [x] List schemas (wired and tested in Phase 9)
 * [ ] Card schemas (planned with Phase 10)
 * [ ] Comment schemas (planned with Phase 11)
 * [x] Validation tests
@@ -2048,59 +2058,63 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 8 — Boards
 
+> **Status:** Backend board & board-membership CRUD, Mongoose models/indexes, transaction + standalone compensating consistency, Phase 5 `AuthorizationService` & middleware integration, automated unit/API tests, live MongoDB 8 integration tests, and frontend board dashboard, workspace (`/boards/:boardId`), header, sidebar, settings, and board member management UI & Vitest tests are implemented. Live browser-to-API acceptance verification remains pending.
+
 ## Backend
 
-* [ ] Board model
-* [ ] Create board
-* [ ] List boards
-* [ ] Get board
-* [ ] Update board
-* [ ] Delete board
-* [ ] Board membership
-* [ ] Board authorization
+* [x] Board model
+* [x] Create board
+* [x] List boards
+* [x] Get board
+* [x] Update board
+* [x] Delete board
+* [x] Board membership
+* [x] Board authorization
 
 ## Frontend
 
-* [ ] Board dashboard
-* [ ] Board creation
-* [ ] Board header
-* [ ] Board sidebar
-* [ ] Board settings
-* [ ] Board members
-* [ ] Permission-aware actions
+* [x] Board dashboard
+* [x] Board creation
+* [x] Board header
+* [x] Board sidebar
+* [x] Board settings
+* [x] Board members
+* [x] Permission-aware actions
 
 ## Tests
 
-* [ ] Board CRUD
-* [ ] Board membership
-* [ ] Board authorization
+* [x] Board CRUD
+* [x] Board membership
+* [x] Board authorization
 
 ---
 
 # Phase 9 — Lists
 
+> Status update: Phase 9 is **Implemented and Verified (`🔵`)**. Lists integrate directly with Phase 5 `AuthorizationService` and Phase 8 Boards (`ListModel`, `MongooseListRepository` with two-phase reorder + standalone MongoDB compensating rollback, `ListService` with board/org cascade cleanup, REST routes under `/api/v1/boards/:boardId/lists` and `/api/v1/lists`, frontend `features/lists/` workspace integrated into `BoardPage`, unit/integration/live MongoDB 8 tests, and live browser-to-API-to-MongoDB E2E checks).
+
 ## Backend
 
-* [ ] List model
-* [ ] Create list
-* [ ] Update list
-* [ ] Delete list
-* [ ] Reorder lists
-* [ ] List authorization
+* [x] List model
+* [x] Create list
+* [x] Update list
+* [x] Delete list
+* [x] Reorder lists
+* [x] List authorization
 
 ## Frontend
 
-* [ ] List component
-* [ ] Create list
-* [ ] Edit list
-* [ ] Delete list
-* [ ] Reorder lists
+* [x] List component
+* [x] Create list
+* [x] Edit list
+* [x] Delete list
+* [x] Reorder lists
 
 ## Tests
 
-* [ ] List CRUD
-* [ ] List ordering
-* [ ] List authorization
+* [x] List CRUD
+* [x] List ordering
+* [x] List authorization
 
 ---
 
@@ -2564,6 +2578,10 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Organizations CRUD, concurrent slug uniqueness, isolation, and cleanup against live MongoDB 8 | 🔵 |
 | 2026-12-04 | Phase 7      | Implemented Organization Members vertical feature (paginated member queries, atomic role/removal concurrency guards, Phase 5 authz enforcement, frontend member management UI, and tests) | 🟢 |
 | 2026-12-04 | Verification | Verified Organization Members CRUD, unique membership index under concurrency, role protection, and access revocation against live MongoDB 8 | 🔵 |
+| 2026-12-04 | Phase 8      | Implemented Boards & Board Members vertical feature (Mongoose models/repos, transaction + compensating fallback, Phase 5 authz enforcement, org/member cleanup cascades, frontend board dashboard/workspace/settings/members UI, and tests) | 🟢 |
+| 2026-12-04 | Verification | Verified Boards CRUD, archive/search filtering, unique board-member index under concurrency, role/viewer guards, and cascade cleanup against live MongoDB 8 | 🔵 |
+| 2026-12-04 | Phase 9      | Implemented Lists vertical feature (Mongoose model/repo with two-phase reorder + standalone MongoDB compensating rollback, Phase 5 authz reuse, board/org deletion cascades, frontend `BoardListsCanvas` UI, and tests) | 🟢 |
+| 2026-12-04 | Verification | Verified Lists CRUD, two-phase reorder, standalone MongoDB rollback, concurrency/unique-position index, viewer/org-removal guards, and live browser-to-API-to-MongoDB E2E flow | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2571,7 +2589,7 @@ Update this table whenever a major architectural or implementation milestone is 
 
 # Current Development Focus
 
-Backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), and backend organization members (Phase 7) are verified against a live `mongo:8` instance. The next implementation stage is Phase 8 (Boards), alongside live browser-to-API/MongoDB acceptance checks for the Phases 4, 6, and 7 frontend.
+Backend authentication (Phase 3), authorization (Phase 5), backend organizations (Phase 6), backend organization members (Phase 7), backend boards & board members (Phase 8), and backend & frontend lists including live browser-to-API-to-MongoDB E2E flows (Phase 9) are verified against a live `mongo:8` instance. The next implementation stage is Phase 10 (Cards), alongside dedicated live browser-to-API/MongoDB acceptance checks for the Phases 4, 6, 7, and 8 full workflows.
 
 ```text
 Current Focus
@@ -2580,18 +2598,24 @@ Current Focus
 │   └── Verified against live API + MongoDB 8
 │
 ├── Phase 4 — Frontend Foundation & Authentication Integration
-│   └── Implemented; live browser-to-API/MongoDB acceptance checks remain
+│   └── Implemented; dedicated live browser-to-API/MongoDB acceptance checks remain
 │
 ├── Phase 5 — Authorization
-│   └── Verified against live HTTP API + MongoDB 8 (Organizations & Members wired in Phases 6–7; Phases 8–11 pending)
+│   └── Verified against live HTTP API + MongoDB 8 (Organizations, Members, Boards & Lists wired in Phases 6–9; Phases 10–11 pending)
 │
 ├── Phase 6 — Organizations
-│   └── Backend + live MongoDB 8 verified; frontend implemented (live browser E2E pending)
+│   └── Backend + live MongoDB 8 verified; frontend implemented (dedicated live browser E2E pending)
 │
 ├── Phase 7 — Members
-│   └── Backend + live MongoDB 8 verified; frontend implemented (live browser E2E pending)
+│   └── Backend + live MongoDB 8 verified; frontend implemented (dedicated live browser E2E pending)
 │
-└── Phase 8 — Boards
+├── Phase 8 — Boards
+│   └── Backend + live MongoDB 8 verified; frontend implemented (dedicated live browser E2E pending)
+│
+├── Phase 9 — Lists
+│   └── Verified (backend + live MongoDB 8 + live browser E2E verified)
+│
+└── Phase 10 — Cards
     └── Next planned implementation phase
 ```
 
@@ -2621,10 +2645,12 @@ The security design covers the following controls. Current implementation status
 * Membership/ownership enforcement, privilege-escalation protection, and IDOR tests
 * Organization CRUD routes and MongoDB repository wiring with cross-organization isolation
 * Organization member management routes with Phase 5 role-hierarchy, ownership-protection, anti-self-modification, atomic concurrency guards, and immediate access revocation
+* Board and board-membership routes with dual org+board membership enforcement, organization-viewer mutation blocks, atomic concurrency guards, and org/member deletion cascades
+* List routes (`/api/v1/boards/:boardId/lists`, `/api/v1/lists/:listId`) reusing Phase 5 `AuthorizationService` (dual org+board membership checks, viewer mutation blocks, cross-board IDOR reorder rejection, two-phase position reorder concurrency guards, and board/org deletion cascades)
 
 **Planned, not yet implemented:**
 
-* Concrete board/list/card/comment route & MongoDB repository wiring (Phases 8–11)
+* Concrete card/comment/label route & MongoDB repository wiring (Phases 10–11)
 * Socket authentication and authorization
 * Full permission-aware frontend workflows across upcoming domain modules
 

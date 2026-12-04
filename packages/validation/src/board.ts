@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   AT_LEAST_ONE_FIELD_MESSAGE,
   atLeastOneField,
+  booleanQuerySchema,
   idSchema,
   paginationQuerySchema,
   trimmedString,
@@ -35,7 +36,8 @@ export const updateBoardBodySchema = z
 
 export const listBoardsQuerySchema = paginationQuerySchema.extend({
   organizationId: idSchema.optional(),
-  includeArchived: z.coerce.boolean().optional(),
+  includeArchived: booleanQuerySchema.optional(),
+  search: trimmedString('Search', 1, 100).optional(),
 });
 
 export const addBoardMemberBodySchema = z.object({

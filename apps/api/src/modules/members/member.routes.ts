@@ -29,6 +29,7 @@ export interface MemberModuleOptions {
   userRepository?: UserRepository;
   authorizationService?: AuthorizationService;
   memberService?: MemberService;
+  onMemberRemoved?: (organizationId: string, userId: string) => Promise<unknown>;
 }
 
 export interface CreateMemberRouterOptions extends MemberModuleOptions {
@@ -75,6 +76,7 @@ export function createMemberModule(options: CreateMemberRouterOptions): MemberRo
       userRepository,
       authorizationService,
       logger: options.logger,
+      onMemberRemoved: options.onMemberRemoved,
     });
 
   const controller = new MemberController(memberService);

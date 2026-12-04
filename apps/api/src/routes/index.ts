@@ -4,6 +4,17 @@ import { AuthorizationService } from '../authorization/index.js';
 import { initializeConfig, type AppConfig } from '../config/index.js';
 import type { RateLimitMiddlewareOptions } from '../middleware/index.js';
 import { createAuthModule, type AuthModuleOptions } from '../modules/auth/index.js';
+import {
+  createBoardModule,
+  MongooseBoardMembershipRepository,
+  MongooseBoardRepository,
+  type BoardModuleOptions,
+} from '../modules/boards/index.js';
+import {
+  createListModule,
+  MongooseListRepository,
+  type ListModuleOptions,
+} from '../modules/lists/index.js';
 import { createMemberModule, type MemberModuleOptions } from '../modules/members/index.js';
 import {
   createOrganizationModule,
@@ -28,6 +39,8 @@ export interface RegisterRoutesOptions {
   authRateLimit?: RateLimitMiddlewareOptions;
   organizations?: OrganizationModuleOptions;
   members?: MemberModuleOptions;
+  boards?: BoardModuleOptions;
+  lists?: ListModuleOptions;
   authorizationService?: AuthorizationService;
 }
 
@@ -49,25 +62,67 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   const organizationRepository =
     options.organizations?.organizationRepository ??
     options.members?.organizationRepository ??
+    options.boards?.organizationRepository ??
+    options.lists?.organizationRepository ??
     new MongooseOrganizationRepository({ logger: options.logger });
 
   const organizationMembershipRepository =
     options.organizations?.organizationMembershipRepository ??
     options.members?.organizationMembershipRepository ??
+    options.boards?.organizationMembershipRepository ??
+    options.lists?.organizationMembershipRepository ??
     new MongooseOrganizationMembershipRepository();
 
+  const boardRepository =
+    options.boards?.boardRepository ??
+    options.lists?.boardRepository ??
+    new MongooseBoardRepository({ logger: options.logger });
+
+  const boardMembershipRepository =
+    options.boards?.boardMembershipRepository ??
+    options.lists?.boardMembershipRepository ??
+    new MongooseBoardMembershipRepository();
+
+  const listRepository =
+    options.lists?.listRepository ?? new MongooseListRepository({ logger: options.logger });
+
   const userRepository =
-    options.members?.userRepository ?? options.auth?.userRepository ?? authModule.userRepository;
+    options.boards?.userRepository ??
+    options.members?.userRepository ??
+    options.auth?.userRepository ??
+    authModule.userRepository;
 
   const authorizationService =
     options.authorizationService ??
     options.organizations?.authorizationService ??
     options.members?.authorizationService ??
+    options.boards?.authorizationService ??
+    options.lists?.authorizationService ??
     new AuthorizationService({
       organizationRepository,
       organizationMembershipRepository,
+      boardRepository,
+      boardMembershipRepository,
+      listRepository,
       logger: options.logger,
     });
+
+  const hasCustomOrgStore = Boolean(
+    options.organizations?.organizationRepository ||
+    options.organizations?.organizationMembershipRepository ||
+    options.members?.organizationRepository ||
+    options.members?.organizationMembershipRepository,
+  );
+  const hasCustomBoardStore = Boolean(
+    options.boards?.boardRepository || options.boards?.boardMembershipRepository,
+  );
+
+  const canCascadeOrganizationBoards =
+    Boolean(options.boards?.boardRepository) || !hasCustomOrgStore;
+  const canCleanupBoardMemberships =
+    Boolean(options.boards?.boardMembershipRepository) || !hasCustomOrgStore;
+  const canCascadeLists =
+    Boolean(options.lists?.listRepository) || (!hasCustomOrgStore && !hasCustomBoardStore);
 
   const organizationModule = createOrganizationModule({
     ...options.organizations,
@@ -76,6 +131,18 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     organizationMembershipRepository,
     authorizationService,
     logger: options.logger,
+    onOrganizationDeleted:
+      options.organizations?.onOrganizationDeleted ??
+      (canCascadeOrganizationBoards || canCascadeLists
+        ? async (organizationId) => {
+            if (canCascadeOrganizationBoards && boardRepository.deleteByOrganizationCascade) {
+              await boardRepository.deleteByOrganizationCascade(organizationId);
+            }
+            if (canCascadeLists && listRepository.deleteByOrganizationId) {
+              await listRepository.deleteByOrganizationId(organizationId);
+            }
+          }
+        : undefined),
   });
 
   const memberModule = createMemberModule({
@@ -86,6 +153,41 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
     userRepository,
     authorizationService,
     logger: options.logger,
+    onMemberRemoved:
+      options.members?.onMemberRemoved ??
+      (canCleanupBoardMemberships && boardMembershipRepository.removeByOrganizationAndUser
+        ? (organizationId, userId) =>
+            boardMembershipRepository.removeByOrganizationAndUser!(organizationId, userId)
+        : undefined),
+  });
+
+  const boardModule = createBoardModule({
+    ...options.boards,
+    authenticate: authModule.authenticate,
+    boardRepository,
+    boardMembershipRepository,
+    organizationRepository,
+    organizationMembershipRepository,
+    userRepository,
+    authorizationService,
+    logger: options.logger,
+    onBoardDeleted:
+      options.boards?.onBoardDeleted ??
+      (canCascadeLists && listRepository.deleteByBoardId
+        ? (boardId) => listRepository.deleteByBoardId!(boardId)
+        : undefined),
+  });
+
+  const listModule = createListModule({
+    ...options.lists,
+    authenticate: authModule.authenticate,
+    listRepository,
+    boardRepository,
+    boardMembershipRepository,
+    organizationRepository,
+    organizationMembershipRepository,
+    authorizationService,
+    logger: options.logger,
   });
 
   app.use('/health', healthRouter);
@@ -93,4 +195,7 @@ export function registerRoutes(app: Express, options: RegisterRoutesOptions = {}
   app.use('/api/v1/auth', authModule.router);
   app.use('/api/v1/organizations', organizationModule.router);
   app.use('/api/v1/organizations/:organizationId/members', memberModule.router);
+  app.use('/api/v1/boards/:boardId/lists', listModule.boardListsRouter);
+  app.use('/api/v1/boards', boardModule.router);
+  app.use('/api/v1/lists', listModule.listsRouter);
 }

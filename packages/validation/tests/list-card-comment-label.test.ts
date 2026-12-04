@@ -14,6 +14,7 @@ import {
   listCardParamsSchema,
   listCardsQuerySchema,
   listIdParamsSchema,
+  listListsQuerySchema,
   moveCardBodySchema,
   reorderListsBodySchema,
   updateCardBodySchema,
@@ -48,6 +49,15 @@ describe('@trello/validation list, card, comment, and label schemas', () => {
       listIds: [LIST_ID, TARGET_LIST_ID],
     });
     expect(() => reorderListsBodySchema.parse({ listIds: [] })).toThrow();
+    expect(() => reorderListsBodySchema.parse({ listIds: [LIST_ID, LIST_ID] })).toThrow(
+      /Duplicate list IDs/,
+    );
+    expect(listListsQuerySchema.parse({ includeArchived: 'false' })).toEqual({
+      includeArchived: false,
+    });
+    expect(listListsQuerySchema.parse({ includeArchived: 'true' })).toEqual({
+      includeArchived: true,
+    });
   });
 
   it('validates card params, creation, update, move, and query payloads', () => {

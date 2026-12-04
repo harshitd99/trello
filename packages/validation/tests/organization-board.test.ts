@@ -85,14 +85,32 @@ describe('@trello/validation organization and board schemas', () => {
       listBoardsQuerySchema.parse({
         organizationId: ORG_ID,
         includeArchived: 'true',
+        search: '  Roadmap  ',
         page: '2',
       }),
     ).toEqual({
       organizationId: ORG_ID,
       includeArchived: true,
+      search: 'Roadmap',
       page: 2,
       limit: 20,
     });
+
+    expect(
+      listBoardsQuerySchema.parse({
+        includeArchived: 'false',
+      }),
+    ).toEqual({
+      includeArchived: false,
+      page: 1,
+      limit: 20,
+    });
+
+    expect(() =>
+      listBoardsQuerySchema.parse({
+        includeArchived: 'not-a-bool',
+      }),
+    ).toThrow();
 
     expect(addBoardMemberBodySchema.parse({ userId: USER_ID, role: 'member' })).toEqual({
       userId: USER_ID,
