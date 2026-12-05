@@ -319,6 +319,11 @@
 @media (min-width: 768px) {
   .app-topbar {
     padding: 0.5rem 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-topbar {
     flex-wrap: nowrap;
   }
 }
@@ -348,6 +353,11 @@
 
 .app-topbar__switcher .org-switcher__label {
   display: none;
+}
+
+.app-topbar__switcher .org-switcher__select {
+  max-width: 11.5rem;
+  text-overflow: ellipsis;
 }
 
 @media (min-width: 1280px) {

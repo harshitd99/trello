@@ -98,12 +98,12 @@
 }
 
 .icon-btn--primary {
-  background-color: var(--color-primary);
+  background-color: var(--color-primary-btn);
   color: var(--color-text-inverse);
 }
 
 .icon-btn--primary:hover:not(:disabled) {
-  background-color: var(--color-primary-hover);
+  background-color: var(--color-primary-btn-hover);
 }
 
 .icon-btn--danger {

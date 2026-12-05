@@ -121,12 +121,12 @@ input {
 }
 
 .btn--primary {
-  background-color: var(--color-brand-600);
+  background-color: var(--color-primary-btn);
   color: var(--color-text-inverse);
 }
 
 .btn--primary:hover:not(:disabled) {
-  background-color: var(--color-brand-700);
+  background-color: var(--color-primary-btn-hover);
 }
 
 .btn--secondary {
@@ -921,16 +921,16 @@ input {
 }
 
 .btn--danger-text {
-  color: var(--color-danger-600);
+  color: var(--color-danger-700);
 }
 
 .btn--danger {
-  background-color: var(--color-danger-600);
+  background-color: var(--color-danger-solid);
   color: var(--color-text-inverse);
 }
 
 .btn--danger:hover:not(:disabled) {
-  background-color: var(--color-danger-700);
+  background-color: var(--color-danger-solid-hover);
 }
 
 /* Organization Members Panel */
@@ -1229,12 +1229,6 @@ input {
   grid-template-columns: 1fr;
   gap: 1.5rem;
   align-items: start;
-}
-
-@media (min-width: 860px) {
-  .board-layout {
-    grid-template-columns: minmax(17rem, 21rem) minmax(0, 1fr);
-  }
 }
 
 .board-layout__main {
@@ -1917,7 +1911,7 @@ input {
   padding: 0 0.35rem;
   margin-left: 0.35rem;
   border-radius: 999px;
-  background-color: var(--color-brand-600);
+  background-color: var(--color-primary-btn);
   color: var(--color-text-inverse);
   font-size: 0.75rem;
   font-weight: 700;
@@ -2074,7 +2068,7 @@ input {
   justify-content: center;
   font-size: 0.7rem;
   font-weight: 700;
-  background-color: var(--color-brand-600);
+  background-color: var(--color-primary-btn);
   color: var(--color-text-inverse);
   border: 2px solid var(--color-bg-surface);
 }

@@ -3,6 +3,8 @@
   /* Brand & Primary Indigo/Blue */
   --color-primary: #4f46e5;
   --color-primary-hover: #4338ca;
+  --color-primary-btn: #4f46e5;
+  --color-primary-btn-hover: #4338ca;
   --color-primary-soft: #eef2ff;
   --color-primary-border: #c7d2fe;
   --color-primary-text: #3730a3;
@@ -41,6 +43,8 @@
   --color-danger-200: #fecaca;
   --color-danger-600: #dc2626;
   --color-danger-700: #b91c1c;
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #b91c1c;
 
   --color-success-50: #f0fdf4;
   --color-success-200: #bbf7d0;
@@ -96,6 +100,8 @@
 :root[data-theme='dark'] {
   --color-primary: #6366f1;
   --color-primary-hover: #818cf8;
+  --color-primary-btn: #4f46e5;
+  --color-primary-btn-hover: #4338ca;
   --color-primary-soft: rgb(99 102 241 / 0.16);
   --color-primary-border: rgb(99 102 241 / 0.38);
   --color-primary-text: #c7d2fe;
@@ -129,6 +135,8 @@
   --color-danger-200: rgb(239 68 68 / 0.35);
   --color-danger-600: #ef4444;
   --color-danger-700: #fca5a5;
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #b91c1c;
 
   --color-success-50: rgb(34 197 94 / 0.14);
   --color-success-200: rgb(34 197 94 / 0.35);
