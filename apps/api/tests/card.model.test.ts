@@ -263,6 +263,108 @@ describe('Card model, indexes, serialization, and standalone MongoDB rollback he
     expect(deleted?.card.id).toBe(cardId);
     expect(deleted?.shiftedCount).toBe(0);
   });
+
+  it('executes cross-list moveCard transactions in target -> move -> source compaction order', async () => {
+    const ops: string[] = [];
+    const listAId = new mongoose.Types.ObjectId();
+    const listBId = new mongoose.Types.ObjectId();
+    const boardId = new mongoose.Types.ObjectId();
+    const orgId = new mongoose.Types.ObjectId();
+    const userId = new mongoose.Types.ObjectId();
+    const card0Id = new mongoose.Types.ObjectId();
+    const card1Id = new mongoose.Types.ObjectId();
+    const target0Id = new mongoose.Types.ObjectId();
+
+    const makeCard = (
+      _id: mongoose.Types.ObjectId,
+      listId: mongoose.Types.ObjectId,
+      pos: number,
+    ) => ({
+      _id,
+      listId,
+      boardId,
+      organizationId: orgId,
+      title: `Card ${pos}`,
+      position: pos,
+      assigneeIds: [],
+      labelIds: [],
+      dueDate: null,
+      isArchived: false,
+      createdById: userId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const card0 = makeCard(card0Id, listAId, 0);
+    const card1 = makeCard(card1Id, listAId, 1);
+    const target0 = makeCard(target0Id, listBId, 0);
+
+    vi.spyOn(CardModel, 'findById').mockReturnValueOnce({
+      lean: () => ({ exec: async () => card0 }),
+    } as never);
+    vi.spyOn(ListModel, 'findById').mockReturnValueOnce({
+      lean: () => ({
+        exec: async () => ({
+          _id: listBId,
+          boardId,
+          organizationId: orgId,
+          name: 'List B',
+          position: 1,
+          isArchived: false,
+        }),
+      }),
+    } as never);
+
+    vi.spyOn(CardModel, 'find')
+      .mockReturnValueOnce({
+        sort: () => ({ lean: () => ({ exec: async () => [card0, card1] }) }),
+      } as never)
+      .mockReturnValueOnce({
+        sort: () => ({ lean: () => ({ exec: async () => [target0] }) }),
+      } as never);
+
+    vi.spyOn(CardModel, 'updateOne').mockImplementation((...args: unknown[]) => {
+      const f = args[0] as { _id: mongoose.Types.ObjectId; listId: mongoose.Types.ObjectId };
+      const u = args[1] as { $set: { position: number } };
+      ops.push(
+        `updateOne:${String(f.listId) === String(listBId) ? 'target' : 'source'}:${String(f._id)}->${u.$set.position}`,
+      );
+      return { exec: async () => ({ matchedCount: 1 }) } as never;
+    });
+
+    vi.spyOn(CardModel, 'findOneAndUpdate').mockImplementation((...args: unknown[]) => {
+      const u = args[1] as { $set: { position: number } };
+      ops.push(`moveCard:${u.$set.position}`);
+      return {
+        lean: () => ({ exec: async () => ({ ...card0, listId: listBId, position: 0 }) }),
+      } as never;
+    });
+
+    const fakeSession = {
+      withTransaction: async (fn: () => Promise<void>) => {
+        await fn();
+      },
+      endSession: async () => undefined,
+    };
+    const repo = new MongooseCardRepository({
+      transactionClient: {
+        connection: { readyState: 1 },
+        startSession: async () => fakeSession as never,
+      },
+    });
+
+    const res = await repo.moveCard(String(card0Id), {
+      targetListId: String(listBId),
+      position: 0,
+    });
+    expect(res?.consistencyMode).toBe('transaction');
+    const moveIndex = ops.findIndex((op) => op.startsWith('moveCard:'));
+    const sourceCompactIndices = ops
+      .map((op, idx) => (op.startsWith('updateOne:source:') ? idx : -1))
+      .filter((idx) => idx !== -1);
+    expect(moveIndex).toBeGreaterThan(-1);
+    expect(sourceCompactIndices.every((idx) => idx > moveIndex)).toBe(true);
+  });
 });
 
 describe.runIf(SHOULD_RUN_LIVE_MONGO)(

@@ -260,4 +260,77 @@ describe('Phase 22 Observability (Metrics & Error Tracking)', () => {
     expect(combinedLogs).toContain('mongodb+srv://***:***@');
     expect(combinedWebhook).toContain('[REDACTED]');
   });
+
+  it('normalizes unbounded methods/routes, caps uppercase/urlencoded telemetry, and throttles client webhooks', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 202 }));
+    const config = createTestConfig({
+      ERROR_TRACKING_WEBHOOK_URL: 'https://errors.example.com/hook',
+    });
+
+    const tracker = createErrorTracker({
+      env: 'test',
+      webhookUrl: 'https://errors.example.com/hook',
+      dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    const { app, metrics } = createAppWithRuntime({
+      config,
+      errorTracker: tracker,
+      rateLimit: { windowMs: 60_000, limit: 200 },
+    });
+
+    // Subrouter validation error with non-hex param must normalize base segment to :id
+    const invalidListRes = await request(app).get('/api/v1/boards/bad-board-xyz/lists');
+    expect(invalidListRes.status).toBe(401);
+
+    // Non-standard method collapses to method="OTHER"
+    const oddMethodRes = await request(app).mkcol('/health');
+    expect(oddMethodRes.status).toBe(404);
+
+    // Uppercase telemetry path & form-urlencoded payloads enforce the 16KB cap (not 1MB)
+    const upperBigRes = await request(app)
+      .post('/API/V1/telemetry/errors')
+      .send({
+        message: 'Too large',
+        componentStack: 'y'.repeat(20 * 1024),
+        source: 'window-error',
+      });
+    expect(upperBigRes.status).toBe(413);
+
+    const urlencodedBigRes = await request(app)
+      .post('/api/v1/telemetry/errors')
+      .type('form')
+      .send({ message: 'x'.repeat(20 * 1024), source: 'window-error' });
+    expect(urlencodedBigRes.status).toBe(413);
+
+    // HTTP credentials and snake_case metadata keys are redacted
+    tracker.captureException(
+      new Error('Call failed to https://alice:SecretPass!@api.example.com'),
+      {
+        source: 'api',
+        metadata: { access_token: 'tok-raw-1', api_key: 'key-raw-2' },
+      },
+    );
+    const summaryBeforeBurst = tracker.getSummary();
+    expect(summaryBeforeBurst.totalCaptured).toBe(1);
+
+    // Client telemetry webhook dispatch is capped to 10 per 60s window
+    for (let i = 0; i < 12; i += 1) {
+      const res = await request(app)
+        .post('/api/v1/telemetry/errors')
+        .send({ message: `Client failure #${i}`, source: 'error-boundary' });
+      expect(res.status).toBe(202);
+    }
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(11); // 1 API + 10 capped client webhooks
+    });
+
+    const metricsRes = await request(app).get('/metrics');
+    expect(metricsRes.text).toContain('method="OTHER"');
+    expect(metricsRes.text).not.toContain('method="MKCOL"');
+    expect(metricsRes.text).not.toContain('bad-board-xyz');
+    expect(metrics).toBeDefined();
+  });
 });

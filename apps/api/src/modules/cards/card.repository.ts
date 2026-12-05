@@ -107,6 +107,7 @@ export interface CardRepository extends CardLookupRepository {
   deleteByBoardId?(boardId: string): Promise<number>;
   deleteByOrganizationId?(organizationId: string): Promise<number>;
   removeAssigneeByOrganization?(organizationId: string, userId: string): Promise<number>;
+  removeAssigneeByBoard?(boardId: string, userId: string): Promise<number>;
   addLabelToCard(cardId: string, labelId: string): Promise<Card | null>;
   removeLabelFromCard(cardId: string, labelId: string): Promise<Card | null>;
   removeLabelFromCards?(boardId: string, labelId: string): Promise<number>;
@@ -798,11 +799,6 @@ export class MongooseCardRepository implements CardRepository {
                 targetTransitions,
                 session,
               );
-              await this.applyListTransitionsTransactional(
-                sourceListObjectId,
-                sourceTransitions,
-                session,
-              );
 
               const moved = await CardModel.findOneAndUpdate(
                 {
@@ -824,6 +820,12 @@ export class MongooseCardRepository implements CardRepository {
               if (!moved) {
                 throw buildCardPositionConflictError();
               }
+
+              await this.applyListTransitionsTransactional(
+                sourceListObjectId,
+                sourceTransitions,
+                session,
+              );
 
               return toPublicCard(moved);
             } catch (error) {
@@ -1396,6 +1398,24 @@ export class MongooseCardRepository implements CardRepository {
     const result = await CardModel.updateMany(
       {
         organizationId: new mongoose.Types.ObjectId(organizationId),
+        assigneeIds: userObjectId,
+      },
+      {
+        $pull: { assigneeIds: userObjectId },
+      },
+    ).exec();
+    return result.modifiedCount ?? 0;
+  }
+
+  async removeAssigneeByBoard(boardId: string, userId: string): Promise<number> {
+    if (!mongoose.isValidObjectId(boardId) || !mongoose.isValidObjectId(userId)) {
+      return 0;
+    }
+
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const result = await CardModel.updateMany(
+      {
+        boardId: new mongoose.Types.ObjectId(boardId),
         assigneeIds: userObjectId,
       },
       {

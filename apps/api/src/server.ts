@@ -90,6 +90,23 @@ function closeHttpServer(server: Server, timeoutMs: number): Promise<void> {
   });
 }
 
+function withTimeout(promise: Promise<void>, timeoutMs: number, label: string): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  return Promise.race([
+    promise,
+    new Promise<void>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      timer.unref?.();
+    }),
+  ]).finally(() => {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  });
+}
+
 /**
  * Initializes infrastructure, connects to MongoDB, and starts the HTTP server.
  */
@@ -111,6 +128,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     uri: config.database.uri,
     maxPoolSize: config.database.maxPoolSize,
     logger,
+    onStateChange: (ready) => metrics.setDatabaseReady(ready),
   });
   metrics.setDatabaseReady(true);
 
@@ -125,6 +143,10 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   });
 
   const server = createServer(app);
+  // Keep Node idle keep-alive sockets slightly open past Nginx upstream defaults (60s)
+  // to avoid half-closed connection 502 races.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
   const realtime = createRealtimeServer({
     server,
     config,
@@ -166,7 +188,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
       let closeError: unknown;
       server.closeIdleConnections?.();
       try {
-        await realtime.close();
+        await withTimeout(realtime.close(), shutdownTimeoutMs, 'Socket.IO server shutdown');
       } catch (error) {
         closeError = error;
         logger.error({ err: error }, 'Error closing Socket.IO server');
@@ -224,6 +246,44 @@ function isMainModule(): boolean {
 async function bootstrap(): Promise<void> {
   let started: StartedServer | undefined;
 
+  const forceExitOnFatal = (
+    reasonName: 'unhandledRejection' | 'uncaughtException',
+    error: unknown,
+  ) => {
+    started?.errorTracker.captureException(error, {
+      source: 'process',
+      code: reasonName === 'unhandledRejection' ? 'UNHANDLED_REJECTION' : 'UNCAUGHT_EXCEPTION',
+      statusCode: 500,
+      isOperational: false,
+    });
+    if (started) {
+      started.logger.fatal({ err: error }, `Fatal process error (${reasonName})`);
+    } else {
+      const message = error instanceof Error ? error.message : String(error);
+      process.stderr.write(`Fatal startup error (${reasonName}): ${message}\n`);
+    }
+
+    const hardExitTimer = setTimeout(() => {
+      process.exit(1);
+    }, DEFAULT_SHUTDOWN_TIMEOUT_MS + 2000);
+    hardExitTimer.unref?.();
+
+    void Promise.resolve(started?.shutdown(reasonName))
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(hardExitTimer);
+        process.exit(1);
+      });
+  };
+
+  process.on('unhandledRejection', (reason) => {
+    forceExitOnFatal('unhandledRejection', reason);
+  });
+
+  process.on('uncaughtException', (error) => {
+    forceExitOnFatal('uncaughtException', error);
+  });
+
   try {
     started = await startServer();
   } catch (error) {
@@ -249,34 +309,6 @@ async function bootstrap(): Promise<void> {
 
   process.on('SIGTERM', () => handleSignal('SIGTERM'));
   process.on('SIGINT', () => handleSignal('SIGINT'));
-
-  process.on('unhandledRejection', (reason) => {
-    started?.errorTracker.captureException(reason, {
-      source: 'process',
-      code: 'UNHANDLED_REJECTION',
-      statusCode: 500,
-      isOperational: false,
-    });
-    started?.logger.fatal({ err: reason }, 'Unhandled promise rejection');
-    void started
-      ?.shutdown('unhandledRejection')
-      .catch(() => undefined)
-      .finally(() => process.exit(1));
-  });
-
-  process.on('uncaughtException', (error) => {
-    started?.errorTracker.captureException(error, {
-      source: 'process',
-      code: 'UNCAUGHT_EXCEPTION',
-      statusCode: 500,
-      isOperational: false,
-    });
-    started?.logger.fatal({ err: error }, 'Uncaught exception');
-    void started
-      ?.shutdown('uncaughtException')
-      .catch(() => undefined)
-      .finally(() => process.exit(1));
-  });
 }
 
 if (isMainModule()) {

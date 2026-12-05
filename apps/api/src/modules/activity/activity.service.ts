@@ -9,22 +9,26 @@ import {
   type AuthorizedContext,
 } from '../../authorization/index.js';
 import { createSilentLogger } from '../../config/logger.js';
+import type { BoardMembershipRepository } from '../boards/board-membership.repository.js';
 import type { ActivityRepository, CreateActivityRecordInput } from './activity.repository.js';
 
 export interface ActivityServiceDependencies {
   activityRepository: ActivityRepository;
   authorizationService: AuthorizationService;
+  boardMembershipRepository?: BoardMembershipRepository;
   logger?: Logger;
 }
 
 export class ActivityService {
   private readonly activityRepository: ActivityRepository;
   private readonly authorizationService: AuthorizationService;
+  private readonly boardMembershipRepository?: BoardMembershipRepository;
   private readonly logger: Logger;
 
   constructor(deps: ActivityServiceDependencies) {
     this.activityRepository = deps.activityRepository;
     this.authorizationService = deps.authorizationService;
+    this.boardMembershipRepository = deps.boardMembershipRepository;
     this.logger = deps.logger ?? createSilentLogger();
   }
 
@@ -52,20 +56,30 @@ export class ActivityService {
     query: Partial<ListActivityQuery> = {},
     authContext?: AuthorizedContext,
   ): Promise<PaginatedResult<ActivityDto>> {
-    if (authContext !== undefined) {
-      assertAuthorizedContext(authContext, {
-        actor,
-        permission: PERMISSIONS.ORGANIZATION_READ,
-        organizationId,
-      });
-    } else {
-      await this.authorizationService.authorizeOrganization(actor, {
-        organizationId,
-        permission: PERMISSIONS.ORGANIZATION_READ,
-      });
-    }
+    const context =
+      authContext !== undefined
+        ? assertAuthorizedContext(authContext, {
+            actor,
+            permission: PERMISSIONS.ORGANIZATION_READ,
+            organizationId,
+          })
+        : await this.authorizationService.authorizeOrganization(actor, {
+            organizationId,
+            permission: PERMISSIONS.ORGANIZATION_READ,
+          });
 
-    return this.activityRepository.listByOrganization(organizationId, query);
+    const allowedBoardIds = this.boardMembershipRepository?.listBoardIdsByOrganizationAndUser
+      ? await this.boardMembershipRepository.listBoardIdsByOrganizationAndUser(
+          organizationId,
+          context.actor.id,
+        )
+      : undefined;
+
+    return this.activityRepository.listByOrganization(
+      organizationId,
+      query,
+      allowedBoardIds !== undefined ? { allowedBoardIds } : undefined,
+    );
   }
 
   async listBoardActivity(

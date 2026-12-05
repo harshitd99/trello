@@ -88,6 +88,11 @@ export interface ServerToClientEvents {
     actorId: ID;
     timestamp: ISODateString;
   }) => void;
+  'organization:deleted': (payload: {
+    organizationId: ID;
+    actorId: ID;
+    timestamp: ISODateString;
+  }) => void;
 
   'socket:error': (payload: ApiError) => void;
 }

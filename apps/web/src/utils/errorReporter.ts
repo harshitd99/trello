@@ -23,7 +23,7 @@ const recentReportTimestamps = new Map<string, number>();
 const JWT_TOKEN_REGEX = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*\b/g;
 const AUTH_SCHEME_REGEX = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{4,}/gi;
 const CONNECTION_URI_CREDS_REGEX =
-  /\b(mongodb(?:\+srv)?|postgres(?:ql)?|redis|rediss|amqp):\/\/[^\s"'`<>@]+@/gi;
+  /\b(https?|mongodb(?:\+srv)?|postgres(?:ql)?|redis|rediss|amqp):\/\/[^\s"'`<>@]+@/gi;
 const SENSITIVE_KV_REGEX =
   /\b(authorization|cookie|set-cookie|x-api-key|x-auth-token|proxy-authorization|password|passwd|secret|access_?token|refresh_?token|api_?key)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 

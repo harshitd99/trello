@@ -44,6 +44,7 @@ export interface BoardModuleOptions {
   authorizationService?: AuthorizationService;
   boardService?: BoardService;
   onBoardDeleted?: (boardId: string) => Promise<unknown>;
+  onBoardMemberRemoved?: (boardId: string, userId: string) => Promise<unknown>;
   onDomainEvent?: DomainEventHandler;
 }
 
@@ -101,6 +102,7 @@ export function createBoardModule(options: CreateBoardRouterOptions): BoardRoute
       authorizationService,
       logger: options.logger,
       onBoardDeleted: options.onBoardDeleted,
+      onBoardMemberRemoved: options.onBoardMemberRemoved,
       onDomainEvent: options.onDomainEvent,
     });
 

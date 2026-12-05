@@ -536,4 +536,105 @@ describe('Phase 15 Socket.IO authentication, room authorization, realtime broadc
       await harness.cleanup();
     }
   });
+
+  it('prevents cross-board org-room leaks and evicts rooms on organization deletion', async () => {
+    const harness = await createRealtimeTestHarness();
+
+    try {
+      const registerUser = async (email: string, username: string) => {
+        const res = await request(harness.app).post('/api/v1/auth/register').send({
+          name: username,
+          username,
+          email,
+          password: 'Password123!',
+        });
+        expect(res.status).toBe(201);
+        return {
+          token: res.body.data.accessToken as string,
+          userId: res.body.data.user.id as string,
+        };
+      };
+
+      const alice = await registerUser('alice-org-sec@example.com', 'alice_org_sec');
+      const bob = await registerUser('bob-org-sec@example.com', 'bob_org_sec');
+
+      const orgRes = await request(harness.app)
+        .post('/api/v1/organizations')
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ name: 'Org Security Scope' });
+      expect(orgRes.status).toBe(201);
+      const orgId = orgRes.body.data.id as string;
+
+      await request(harness.app)
+        .post(`/api/v1/organizations/${orgId}/members`)
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ userId: bob.userId, role: 'member' });
+
+      // Private board with ONLY Alice (Bob is NOT a board member)
+      const privateBoardId = (
+        await request(harness.app)
+          .post('/api/v1/boards')
+          .set('Authorization', `Bearer ${alice.token}`)
+          .send({ organizationId: orgId, name: 'Executive Only Board' })
+      ).body.data.id as string;
+
+      // Shared board where Bob IS a member (to test child board eviction on org delete)
+      const sharedBoardId = (
+        await request(harness.app)
+          .post('/api/v1/boards')
+          .set('Authorization', `Bearer ${alice.token}`)
+          .send({ organizationId: orgId, name: 'Shared Board' })
+      ).body.data.id as string;
+      await request(harness.app)
+        .post(`/api/v1/boards/${sharedBoardId}/members`)
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ userId: bob.userId, role: 'member' });
+
+      const bobSocket = await harness.connectSocket(bob.token);
+      expect(
+        await new Promise<SocketAck<{ organizationId: string }>>((resolve) => {
+          bobSocket.emit('organization:join', { organizationId: orgId }, resolve);
+        }),
+      ).toEqual({ ok: true, data: { organizationId: orgId } });
+      expect(
+        await new Promise<SocketAck<{ boardId: string }>>((resolve) => {
+          bobSocket.emit('board:join', { boardId: sharedBoardId }, resolve);
+        }),
+      ).toEqual({ ok: true, data: { boardId: sharedBoardId } });
+
+      let leakedPrivateBoardEvent = false;
+      bobSocket.on('board:updated', ({ boardId }) => {
+        if (boardId === privateBoardId) leakedPrivateBoardEvent = true;
+      });
+      bobSocket.on('board:deleted', ({ boardId }) => {
+        if (boardId === privateBoardId) leakedPrivateBoardEvent = true;
+      });
+      bobSocket.on('activity:created', ({ activity }) => {
+        if (activity.boardId === privateBoardId) leakedPrivateBoardEvent = true;
+      });
+
+      await request(harness.app)
+        .patch(`/api/v1/boards/${privateBoardId}`)
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ name: 'Renamed Secret Board' });
+      await request(harness.app)
+        .delete(`/api/v1/boards/${privateBoardId}`)
+        .set('Authorization', `Bearer ${alice.token}`);
+
+      // Deleting the organization emits organization:deleted and evicts both org & child board rooms
+      const orgDeletedPromise = waitForEvent(bobSocket, 'organization:deleted');
+      const deleteOrgRes = await request(harness.app)
+        .delete(`/api/v1/organizations/${orgId}`)
+        .set('Authorization', `Bearer ${alice.token}`);
+      expect(deleteOrgRes.status).toBe(200);
+      expect((await orgDeletedPromise).organizationId).toBe(orgId);
+
+      await new Promise((r) => setTimeout(r, 80));
+      expect(leakedPrivateBoardEvent).toBe(false);
+      expect(await harness.realtime.io.in(`organization:${orgId}`).fetchSockets()).toHaveLength(0);
+      expect(await harness.realtime.io.in(`board:${sharedBoardId}`).fetchSockets()).toHaveLength(0);
+    } finally {
+      await harness.cleanup();
+    }
+  });
 });

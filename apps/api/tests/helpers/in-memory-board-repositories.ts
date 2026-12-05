@@ -218,6 +218,19 @@ export class InMemoryBoardMembershipStore implements BoardMembershipRepository {
     return count;
   }
 
+  async listBoardIdsByOrganizationAndUser(
+    organizationId: string,
+    userId: string,
+  ): Promise<string[]> {
+    const boardIds = new Set<string>();
+    for (const item of this.items.values()) {
+      if (item.organizationId === organizationId && item.userId === userId) {
+        boardIds.add(item.boardId);
+      }
+    }
+    return Array.from(boardIds);
+  }
+
   getAll(): BoardMembership[] {
     return Array.from(this.items.values()).map((item) => ({ ...item }));
   }

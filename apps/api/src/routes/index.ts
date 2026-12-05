@@ -293,8 +293,9 @@ export function registerRoutes(
       canCascadeLabels ||
       canCascadeComments ||
       canTrackActivity ||
-      canTrackNotifications
-        ? async (organizationId) => {
+      canTrackNotifications ||
+      Boolean(options.realtimeGateway)
+        ? async (organizationId, actorId) => {
             if (canTrackNotifications && notificationRepository.deleteByOrganizationId) {
               await notificationRepository.deleteByOrganizationId(organizationId);
             }
@@ -316,6 +317,15 @@ export function registerRoutes(
             if (canCascadeOrganizationBoards && boardRepository.deleteByOrganizationCascade) {
               await boardRepository.deleteByOrganizationCascade(organizationId);
             }
+            options.realtimeGateway?.publish({
+              actorId: actorId ?? organizationId,
+              organizationId,
+              boardId: null,
+              timestamp: new Date().toISOString(),
+              detail: { event: 'organization:deleted' },
+              activity: null,
+              notifications: [],
+            });
           }
         : undefined),
   });
@@ -362,6 +372,19 @@ export function registerRoutes(
     authorizationService,
     logger: options.logger,
     onDomainEvent,
+    onBoardMemberRemoved:
+      options.boards?.onBoardMemberRemoved ??
+      ((canCascadeCards && cardRepository.removeAssigneeByBoard) ||
+      (canTrackNotifications && notificationRepository.deleteByBoardAndUser)
+        ? async (boardId, userId) => {
+            if (canCascadeCards && cardRepository.removeAssigneeByBoard) {
+              await cardRepository.removeAssigneeByBoard(boardId, userId);
+            }
+            if (canTrackNotifications && notificationRepository.deleteByBoardAndUser) {
+              await notificationRepository.deleteByBoardAndUser(boardId, userId);
+            }
+          }
+        : undefined),
     onBoardDeleted:
       options.boards?.onBoardDeleted ??
       (canCascadeLists ||

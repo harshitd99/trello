@@ -32,11 +32,16 @@ export interface CreateActivityRecordInput {
   metadata?: Record<string, unknown>;
 }
 
+export interface ListOrganizationActivityOptions {
+  allowedBoardIds?: readonly string[];
+}
+
 export interface ActivityRepository {
   createActivity(input: CreateActivityRecordInput): Promise<ActivityDto>;
   listByOrganization(
     organizationId: string,
     query?: Partial<ListActivityQuery>,
+    options?: ListOrganizationActivityOptions,
   ): Promise<PaginatedResult<ActivityDto>>;
   listByBoard(
     boardId: string,
@@ -93,8 +98,34 @@ export class MongooseActivityRepository implements ActivityRepository {
   async listByOrganization(
     organizationId: string,
     query: Partial<ListActivityQuery> = {},
+    options?: ListOrganizationActivityOptions,
   ): Promise<PaginatedResult<ActivityDto>> {
-    return this.listByFilter('organizationId', organizationId, query);
+    if (options?.allowedBoardIds === undefined) {
+      return this.listByFilter('organizationId', organizationId, query);
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+
+    if (!mongoose.isValidObjectId(organizationId)) {
+      return {
+        items: [],
+        meta: buildPaginationMeta(page, limit, 0),
+      };
+    }
+
+    const validBoardObjectIds = options.allowedBoardIds
+      .filter((id) => mongoose.isValidObjectId(id))
+      .map((id) => new mongoose.Types.ObjectId(id));
+
+    const filter: Record<string, unknown> = {
+      organizationId: new mongoose.Types.ObjectId(organizationId),
+      ...(validBoardObjectIds.length > 0
+        ? { $or: [{ boardId: null }, { boardId: { $in: validBoardObjectIds } }] }
+        : { boardId: null }),
+    };
+
+    return this.executeListQuery(filter, query);
   }
 
   async listByBoard(
@@ -166,7 +197,15 @@ export class MongooseActivityRepository implements ActivityRepository {
       };
     }
 
-    const filter = { [field]: new mongoose.Types.ObjectId(id) };
+    return this.executeListQuery({ [field]: new mongoose.Types.ObjectId(id) }, query);
+  }
+
+  private async executeListQuery(
+    filter: Record<string, unknown>,
+    query: Partial<ListActivityQuery>,
+  ): Promise<PaginatedResult<ActivityDto>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
     const dir = query.sortOrder === 'asc' ? 1 : -1;
 

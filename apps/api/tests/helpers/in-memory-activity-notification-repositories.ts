@@ -4,6 +4,7 @@ import type { ListActivityQuery, ListNotificationsQuery } from '@trello/validati
 import type {
   ActivityRepository,
   CreateActivityRecordInput,
+  ListOrganizationActivityOptions,
 } from '../../src/modules/activity/index.js';
 import type {
   CreateNotificationRecordInput,
@@ -59,8 +60,17 @@ export class InMemoryActivityStore implements ActivityRepository {
   async listByOrganization(
     organizationId: string,
     query: Partial<ListActivityQuery> = {},
+    options?: ListOrganizationActivityOptions,
   ): Promise<PaginatedResult<ActivityDto>> {
-    return this.filterList((item) => item.organizationId === organizationId, query);
+    const allowedBoardSet = options?.allowedBoardIds ? new Set(options.allowedBoardIds) : undefined;
+    return this.filterList(
+      (item) =>
+        item.organizationId === organizationId &&
+        (allowedBoardSet === undefined ||
+          item.boardId === null ||
+          allowedBoardSet.has(item.boardId)),
+      query,
+    );
   }
 
   async listByBoard(
@@ -262,6 +272,10 @@ export class InMemoryNotificationStore implements NotificationRepository {
     return this.removeWhere(
       (item) => item.organizationId === organizationId && item.recipientId === userId,
     );
+  }
+
+  async deleteByBoardAndUser(boardId: string, userId: string): Promise<number> {
+    return this.removeWhere((item) => item.boardId === boardId && item.recipientId === userId);
   }
 
   private removeWhere(predicate: (item: Notification) => boolean): number {

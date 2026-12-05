@@ -1696,35 +1696,36 @@ GitHub Actions automates validation, image publishing, and staging deployment ac
 ### 2. Docker Image Publishing (`.github/workflows/publish-images.yml`)
 
 * Runs **only** on `push` to `main`, `v*.*.*` tags, or `workflow_dispatch` (never on pull requests).
-* Uses least-privilege permissions (`contents: read`, `packages: write`) and `GITHUB_TOKEN` to push `ghcr.io/<owner>/trello-api` and `ghcr.io/<owner>/trello-web`.
-* Tags images with immutable `sha-<short>` tags alongside branch and semver tags; no runtime secrets are baked into layers.
+* Uses least-privilege permissions (`contents: read`, `packages: write`, `id-token: write`) and `GITHUB_TOKEN` to push `ghcr.io/<owner>/trello-api` and `ghcr.io/<owner>/trello-web`.
+* Tags images with immutable `sha-<short>` tags alongside branch and semver tags, records exact `@sha256:` image digests in the workflow summary, scans pushed digests with pinned Trivy (`CRITICAL,HIGH`, failing on fixable CVEs), and signs pushed digests with pinned Cosign (`cosign sign --yes`). No runtime secrets are baked into image layers.
 
 ### 3. Staging & Production Deployment
 
-* **Staging (`.github/workflows/deploy-staging.yml`)**: Triggered via `workflow_dispatch` with an explicit immutable `image_tag` (rejecting empty or `latest`), protected by GitHub's `staging` environment (`STAGING_HOST`, `STAGING_USER`, `STAGING_SSH_KEY`, `STAGING_DEPLOY_PATH`, `STAGING_PUBLIC_URL`, optional `GHCR_READ_TOKEN`). Executes `scripts/deploy-staging.sh`, records previous tags in `.env.staging.images`, pulls & starts updated `api`/`web` images, verifies `/api/v1/health/ready`, and automatically rolls back to the previous image tags on health failure.
-* **Production Promotion**: Promote only an immutable `sha-<short>` or semver tag already verified in CI and staging:
-  1. Take a verified MongoDB backup before any migration or destructive change.
-  2. On the production host (with `.env.production` and valid TLS certs under `NGINX_CERTS_DIR`), record current `API_IMAGE` / `WEB_IMAGE`, pull the target tag (`docker compose -f docker-compose.prod.yml --env-file .env.production pull api web`), and roll out with `up -d --no-build --remove-orphans --wait`.
+* **Staging (`.github/workflows/deploy-staging.yml` & `.env.staging.example`)**:
+  1. Provision a dedicated staging host, DNS record, CA-issued TLS certificates under `NGINX_CERTS_DIR`, and `.env.staging` (copied from `.env.staging.example` with staging-only secrets, dedicated `MONGO_DB=trello_staging`, and dedicated `CORS_ORIGIN`).
+  2. Configure GitHub's `staging` environment secrets (`STAGING_HOST`, `STAGING_USER`, `STAGING_SSH_KEY`, `STAGING_SSH_KNOWN_HOSTS` — pinned host key instead of runtime `ssh-keyscan`, `STAGING_DEPLOY_PATH`, optional `STAGING_SSH_PORT` and `GHCR_READ_TOKEN`) and variable `STAGING_PUBLIC_URL`.
+  3. Trigger `workflow_dispatch` with an explicit immutable `image_ref` (`sha-<short>`, semver tag, or `sha256:<64hex>`, rejecting `latest` or empty values).
+  4. `scripts/deploy-staging.sh` logs into GHCR via `--password-stdin` (streamed over stdin, never CLI arguments), pulls `api`/`web`, rolls out with `--wait`, verifies `https://<staging-domain>/api/v1/health/ready` with full CA certificate verification (`curl -fsS`, never `-k`), persists `.env.staging.images` **only** after readiness passes, and automatically rolls back (`--wait`) to previous verified images on failure.
+* **Production Promotion**: Promote only an immutable `@sha256:` digest or `sha-<short>`/semver tag already verified in CI and staging:
+  1. Take and verify a MongoDB backup using `scripts/backup-mongo.sh`.
+  2. On the production host (with `.env.production` and valid CA TLS certs under `NGINX_CERTS_DIR`), record current `API_IMAGE` / `WEB_IMAGE`, pull the target digest/tag (`docker compose -f docker-compose.prod.yml --env-file .env.production pull api web`), and roll out with `up -d --no-build --remove-orphans --wait`.
   3. Verify `https://<domain>/api/v1/health/ready` returns `{"database":"up"}` and test login + Socket.IO connectivity.
-  4. **Rollback**: Re-export the previous `API_IMAGE` / `WEB_IMAGE` tags and run `docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build --remove-orphans --wait` (never run `down -v`).
+  4. **Rollback**: Re-export the previous `API_IMAGE` / `WEB_IMAGE` and run `docker compose -f docker-compose.prod.yml --env-file .env.production up -d --no-build --remove-orphans --wait` (never run `down -v`).
 
 ### 4. MongoDB Backup & Recovery
 
-* **Persistent Volumes**: Development uses `mongo_data`; production Compose uses `mongo_prod_data`. Never run `docker compose down -v` in staging/production.
-* **Logical Backup (`mongodump`)**:
+* **Persistent Volumes**: Development uses `mongo_data`; production/staging Compose uses `mongo_prod_data`. Never run `docker compose down -v` in staging/production.
+* **Logical Backup (`scripts/backup-mongo.sh`)**:
   ```bash
-  docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mongo \
-    mongodump --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" \
-    --authenticationDatabase admin --db "${MONGO_DB:-trello}" --archive --gzip \
-    > "backup-trello-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
+  MONGO_ENV_FILE=.env.staging ./scripts/backup-mongo.sh ./backups
+  # For replica-set staging/production deployments (`--oplog`):
+  MONGO_ENV_FILE=.env.staging MONGO_USE_OPLOG=true ./scripts/backup-mongo.sh ./backups
   ```
-  Store encrypted backups off-host (e.g., object storage with lifecycle retention). When running a production replica set or Atlas, also enable oplog/continuous snapshots (`--oplog` for point-in-time consistency).
-* **Restore Procedure (`mongorestore`)**:
-  Test restores on an isolated scratch database/volume first. Before restoring into production, verify the backup archive, stop writes (or scale `api` to `0` briefly), and restore:
+  Sets `umask 077`, stores `0600` `.archive.gz` + `.sha256` checksum files, validates `gzip -t`, and keeps credentials out of container process argv via container env injection. Store encrypted copies off-host with lifecycle retention.
+* **Isolated Restore Verification (`scripts/restore-mongo.sh`)**:
+  Always restore into a separate verification database first (`restore-mongo.sh` refuses to overwrite active `MONGO_DB` unless `ALLOW_ACTIVE_DB_OVERWRITE=true`):
   ```bash
-  cat backup-trello-TIMESTAMP.archive.gz | docker compose -f docker-compose.prod.yml --env-file .env.production exec -T mongo \
-    mongorestore --username "$MONGO_ROOT_USERNAME" --password "$MONGO_ROOT_PASSWORD" \
-    --authenticationDatabase admin --nsInclude="${MONGO_DB:-trello}.*" --drop --archive --gzip
+  MONGO_ENV_FILE=.env.staging ./scripts/restore-mongo.sh ./backups/backup-trello_staging-TIMESTAMP.archive.gz trello_staging_restore_verify
   ```
 * **Pre-Migration / Destructive Ops**: Always take and verify a fresh backup before running schema migrations, index drops, or bulk cleanup scripts.
 
@@ -2712,6 +2713,8 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-05 | Sprint G (G1)| Verified all 8 `*.mongo.integration.test.ts` suites + `card.model.test.ts` live block (`152/152` API tests, `0` skipped) against `mongo:8` (`8.3.17` standalone) and added `ActivityModel`/`NotificationModel` cleanup to 5 Mongo integration suites | 🔵 |
 | 2026-12-05 | Sprint G (G3 Pre-G2) | Hardened `ERROR_TRACKING_WEBHOOK_URL` against SSRF/DNS rebinding/redirects, capped `POST /api/v1/telemetry/errors` at `16kb` with client & server secret scrubbing, wired `MONGO_MAX_POOL_SIZE`/rate-limit/observability env vars into `docker-compose.prod.yml`, and added `HTTP_RATE_LIMIT_*` compatibility | 🟢 |
 | 2026-12-05 | Verification | Sprint G (G2): Verified `docker-compose.prod.yml` multi-container build/startup/healthchecks, non-root `api` (`uid=1000`) & `web` (`uid=101`), HTTP->HTTPS redirect, Nginx security headers/`$effective_request_id`/`2m` body cap, full Auth/Org/Board/List/Card/Socket.IO-over-WSS workflows, MongoDB volume persistence across API & Mongo recreations, outage recovery (`503`->`200`), graceful `SIGTERM` exit `0`, `/metrics` network isolation & `METRICS_ENABLED=false`, `HTTP_RATE_LIMIT_*` precedence, & full `RUN_LIVE_MONGO_TESTS=1` suite (`234/234` passed) using local self-signed SAN TLS certificates (staging CA/DNS provisioning pending G4) | 🔵 |
+| 2026-12-05 | Sprint G (G3) | Completed Sprint G3 security & operational audit: scoped org activity feeds & Socket.IO `organization:*` broadcasts against cross-board leaks, added `organization:deleted` room eviction + board-member assignee/notification cleanup, added `authRateLimiter` + family revocation on `/logout`, hardened telemetry `16kb` pre-checks & client webhook throttling, masked non-operational 5xx messages, capped unbounded ID arrays, tightened SSRF IPv6 checks, normalized HTTP metric method/route labels, added Nginx CSP + method allowlists + Compose resource/grace hardening, updated vulnerable dependencies within SemVer ranges (`1` browser-only `ws` transitive advisory remaining on `pnpm audit --prod`), & verified `240/240` workspace/live MongoDB 8 tests | 🔵 |
+| 2026-12-05 | Sprint G (G4 Prep) | Completed Sprint G4 staging preparation & local replica-set/recovery verification: added `.env.staging.example`, `scripts/backup-mongo.sh`, and `scripts/restore-mongo.sh`; hardened `deploy-staging.yml` (`STAGING_SSH_KNOWN_HOSTS`, `sha256:` image digest support) & `publish-images.yml` (Trivy + Cosign + digest summary); fixed cross-list `moveCard` ACID transaction compaction ordering uncovered on live MongoDB 8 `rs0`; and verified `--oplog` backup/isolated restore + rollback logic cleanly (live remote staging deploy blocked pending host, DNS, CA TLS, and GitHub `staging` credentials) | 🟡 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2773,7 +2776,9 @@ Current Focus
     ├── G1: Live MongoDB 8 integration verification (8/8 Mongo integration suites + full workspace checks passed)
     ├── G3 Pre-G2: Webhook SSRF/DNS-rebinding protection, 16KB telemetry limit + secret scrubbing, HTTP_RATE_LIMIT_* precedence, & prod Compose env wiring verified
     ├── G2: Production Docker Compose smoke test (container build/health, HTTPS/WSS E2E, Mongo persistence, outage recovery, SIGTERM shutdown, & `RUN_LIVE_MONGO_TESTS=1` `234/234` passed; local self-signed SAN TLS used pending G4 CA/DNS)
-    └── G3 (audit), G4, G5: Full security audit, staging infra & DNS/CA TLS provisioning, and launch acceptance checks pending
+    ├── G3: Comprehensive security & operational audit + targeted hardening (cross-board activity/Socket isolation, board-member cleanup, logout throttling & family revocation, CSP/method/Compose/metrics/SSRF hardening, SemVer dependency updates, & `240/240` live tests passed)
+    ├── G4 (prep verified, remote blocked): Dedicated `.env.staging.example`, pinned `STAGING_SSH_KNOWN_HOSTS`, Trivy/Cosign/digest publishing, `backup-mongo.sh`/`restore-mongo.sh`, `moveCard` rs0 transaction fix, & local replica-set/backup/rollback verified; awaiting staging server/DNS/CA TLS & GitHub `staging` secrets
+    └── G5: Production launch-readiness verification pending G4 staging execution
 ```
 
 ## Known Limitations & Operational Assumptions
@@ -2782,6 +2787,8 @@ Current Focus
 * **Standalone MongoDB Multi-Collection Cascades:** On standalone `mongo:8` without replica-set transactions, parent deletion (`OrganizationService.deleteOrganization`, `BoardService.deleteBoard`, `ListService.deleteList`) deletes/compacts the parent resource first and then runs child cascade cleanup inside `try/catch`, failing loudly (`500 INTERNAL_ERROR`) with structured logs if cleanup fails rather than ignoring orphaned child records. Recovering from a rare mid-cascade failure on standalone MongoDB requires operator reconciliation or replica-set transactions (via managed Atlas or self-hosted replica set `MONGODB_URI`).
 * **List/Card Position Isolation (`TEMP_POSITION_OFFSET = 1_000_000`):** Two-phase reordering and moves reserve temporary positions at `1_000_000 + offset` and bound-retry when encountering temporary slots. This assumes fewer than `1_000_000` active/archived items in a single ordering scope (`boardId` for lists, `listId` for cards) and treats stranded failed-rollback temporary positions identically to transient in-flight moves until resolved.
 * **Manual vs Automated Browser E2E:** Browser E2E verification for Lists, Cards, Comments, Labels, Activity, Notifications, and Real-Time Collaboration was conducted interactively against the live Express + Socket.IO + Vite + `mongo:8` stack rather than a repeatable Playwright/Cypress CI suite (scheduled for Phase 17).
+* **Refresh-Cookie CSRF Scope & Auth Constraints (G3):** `refreshToken` uses `HttpOnly; SameSite=Lax; Path=/api/v1/auth`. This blocks cross-site browser POSTs in modern browsers, but sibling subdomains sharing the same eTLD+1 site boundary require `SameSite=Strict` or explicit CSRF/Origin enforcement (product/deployment decision pending multi-subdomain hosting). Active access tokens (default 15m TTL) remain stateless until expiry after `/logout`, and long-lived sockets validate JWT once at handshake.
+* **Staging Supply-Chain & Remote Rollout Status (G4):** `.github/workflows/deploy-staging.yml` now requires pinned `STAGING_SSH_KNOWN_HOSTS` and supports immutable `sha256:<64hex>` digests, and `.github/workflows/publish-images.yml` includes Trivy + Cosign signing on pushed digests. Live remote staging deployment, DNS resolution, CA-issued TLS validation, and G4 browser/WSS acceptance against the live staging host remain **BLOCKED** pending staging infrastructure/credentials and committing + pushing Sprint F/G3/G4 changes (`origin/main` is still at `7575782`). Base images in `docker-compose.prod.yml` (`mongo:8`, `nginx:1.27-alpine`, `node:22-alpine`) continue using version tags until digest pinning policy is finalized.
 
 Update this section whenever the active phase changes.
 
@@ -2816,9 +2823,8 @@ The security design covers the following controls. Current implementation status
 * Activity & Notification routes (`/api/v1/organizations/:organizationId/activity`, `/api/v1/boards/:boardId/activity`, `/api/v1/cards/:cardId/activity`, `/api/v1/notifications/*`) enforcing Phase 5 workspace/board/card read permissions and strict `recipientId === actor.id` ownership guards
 * Socket.IO server (`createRealtimeServer`) enforcing JWT access-token handshake verification, Zod socket payload validation, Phase 5 room authorization (`board:join`, `organization:join`), isolated `user:${userId}` notification rooms, and immediate socket eviction on board/organization membership removal
 
-**Planned, not yet implemented:**
-
-* Docker, Nginx reverse-proxy, and production deployment verification (Phases 18–20)
+* **Implemented and Verified in Sprint F & G (Phases 18–22, G1–G3):** Non-root Docker/Nginx production stack with Content-Security-Policy & HTTP method allowlists, request-ID propagation, Prometheus `/metrics` isolation, SSRF/DNS-rebinding-hardened webhooks, telemetry `16kb` enforcement + scrubbing + burst throttling, non-operational 5xx message masking, cross-board activity/Socket.IO isolation, board/org deletion & removal cascades, and SemVer dependency security updates.
+* **Pending Staging / Production Provisioning (G4–G5):** Dedicated host CA/DNS certificates, pinned `STAGING_SSH_KNOWN_HOSTS`, and OCI digest/Cosign image signing.
 
 ---
 

@@ -36,6 +36,7 @@ export interface BoardServiceDependencies {
   authorizationService: AuthorizationService;
   logger?: Logger;
   onBoardDeleted?: (boardId: string) => Promise<unknown>;
+  onBoardMemberRemoved?: (boardId: string, userId: string) => Promise<unknown>;
   onDomainEvent?: DomainEventHandler;
 }
 
@@ -76,6 +77,7 @@ export class BoardService {
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
   private readonly onBoardDeleted?: (boardId: string) => Promise<unknown>;
+  private readonly onBoardMemberRemoved?: (boardId: string, userId: string) => Promise<unknown>;
   private readonly onDomainEvent?: DomainEventHandler;
 
   constructor(deps: BoardServiceDependencies) {
@@ -87,6 +89,7 @@ export class BoardService {
     this.authorizationService = deps.authorizationService;
     this.logger = deps.logger ?? createSilentLogger();
     this.onBoardDeleted = deps.onBoardDeleted;
+    this.onBoardMemberRemoved = deps.onBoardMemberRemoved;
     this.onDomainEvent = deps.onDomainEvent;
   }
 
@@ -610,6 +613,10 @@ export class BoardService {
       });
 
       throw AppError.forbidden('Forbidden');
+    }
+
+    if (this.onBoardMemberRemoved) {
+      await this.onBoardMemberRemoved(removed.boardId, removed.userId);
     }
 
     this.logger.info(

@@ -385,6 +385,20 @@ export class InMemoryCardStore implements CardRepository {
     return updated;
   }
 
+  async removeAssigneeByBoard(boardId: string, userId: string): Promise<number> {
+    let updated = 0;
+    for (const [id, item] of this.items.entries()) {
+      if (item.boardId === boardId && item.assigneeIds.includes(userId)) {
+        this.items.set(id, {
+          ...item,
+          assigneeIds: item.assigneeIds.filter((assigneeId) => assigneeId !== userId),
+        });
+        updated += 1;
+      }
+    }
+    return updated;
+  }
+
   async addLabelToCard(cardId: string, labelId: string): Promise<Card | null> {
     const existing = this.items.get(cardId);
     if (!existing) {

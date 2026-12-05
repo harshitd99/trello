@@ -15,10 +15,10 @@ export declare function useOrganizationMembers({ organizationId, limit, }: UseOr
     refetchMembers: () => Promise<void>;
     addMember: import("@tanstack/react-query").UseMutateAsyncFunction<OrganizationMemberDto, Error, {
         email: string;
-        role: "owner" | "admin" | "member" | "viewer";
+        role: "admin" | "member" | "viewer" | "owner";
     } | {
         userId: string;
-        role: "owner" | "admin" | "member" | "viewer";
+        role: "admin" | "member" | "viewer" | "owner";
     }, unknown>;
     updateMemberRole: (memberId: string, input: UpdateOrganizationMemberRoleInput) => Promise<OrganizationMemberDto>;
     removeMember: import("@tanstack/react-query").UseMutateAsyncFunction<RemoveOrganizationMemberPayload, Error, string, unknown>;

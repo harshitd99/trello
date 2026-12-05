@@ -521,5 +521,39 @@ describe('Authentication API and security integration', () => {
         },
       });
     });
+
+    it('rate-limits /logout and revokes the full refresh token family on logout', async () => {
+      const { app, refreshTokenRepository } = createAuthTestHarness({
+        authRateLimit: { windowMs: 60_000, limit: 3 },
+      });
+
+      const registerRes = await request(app).post('/api/v1/auth/register').send({
+        name: 'Logout Family',
+        username: 'logout_family',
+        email: 'logout-family@example.com',
+        password: 'Password123!',
+      });
+      expect(registerRes.status).toBe(201);
+      const token1 = extractRefreshCookieValue(registerRes);
+
+      const refreshRes = await request(app)
+        .post('/api/v1/auth/refresh')
+        .set('Cookie', `${REFRESH_TOKEN_COOKIE_NAME}=${token1}`);
+      expect(refreshRes.status).toBe(200);
+      const token2 = extractRefreshCookieValue(refreshRes);
+
+      const logoutRes = await request(app)
+        .post('/api/v1/auth/logout')
+        .set('Cookie', `${REFRESH_TOKEN_COOKIE_NAME}=${token2}`);
+      expect(logoutRes.status).toBe(200);
+      const storedAfterLogout = await refreshTokenRepository.findByTokenHash(
+        hashRefreshToken(token2),
+      );
+      expect(storedAfterLogout?.revokedAt).not.toBeNull();
+
+      // 4th auth-endpoint request hits authRateLimit (register + refresh + logout = 3)
+      const rateLimitedLogout = await request(app).post('/api/v1/auth/logout').send({});
+      expect(rateLimitedLogout.status).toBe(429);
+    });
   });
 });

@@ -18,6 +18,7 @@ export type RealtimeDomainDetail =
   | { event: 'board:member_updated'; member: BoardMemberDto }
   | { event: 'board:member_removed'; memberId: ID; userId: ID }
   | { event: 'organization:member_removed'; userId: ID }
+  | { event: 'organization:deleted' }
   | { event: 'list:created'; list: List }
   | { event: 'list:updated'; list: List }
   | { event: 'list:reordered'; listIds: ID[] }

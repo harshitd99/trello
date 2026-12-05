@@ -30,7 +30,7 @@ export interface OrganizationServiceDependencies {
   authorizationService: AuthorizationService;
   logger?: Logger;
   generateSlugSuffix?: () => string;
-  onOrganizationDeleted?: (organizationId: string) => Promise<unknown>;
+  onOrganizationDeleted?: (organizationId: string, actorId?: string) => Promise<unknown>;
 }
 
 export interface DeleteOrganizationResult {
@@ -70,7 +70,10 @@ export class OrganizationService {
   private readonly authorizationService: AuthorizationService;
   private readonly logger: Logger;
   private readonly generateSlugSuffix: () => string;
-  private readonly onOrganizationDeleted?: (organizationId: string) => Promise<unknown>;
+  private readonly onOrganizationDeleted?: (
+    organizationId: string,
+    actorId?: string,
+  ) => Promise<unknown>;
 
   constructor(deps: OrganizationServiceDependencies) {
     this.organizationRepository = deps.organizationRepository;
@@ -214,7 +217,7 @@ export class OrganizationService {
 
     if (this.onOrganizationDeleted) {
       try {
-        await this.onOrganizationDeleted(organizationId);
+        await this.onOrganizationDeleted(organizationId, actor!.id);
       } catch (cleanupError) {
         this.logger.error(
           {

@@ -26,8 +26,8 @@ export const createCardBodySchema = z.object({
   description: trimmedString('Description', 1, 5000).optional(),
   position: z.number().int().nonnegative().finite().optional(),
   dueDate: isoDateTimeSchema.nullable().optional(),
-  assigneeIds: z.array(idSchema).optional(),
-  labelIds: z.array(idSchema).optional(),
+  assigneeIds: z.array(idSchema).max(100, 'At most 100 assignees allowed').optional(),
+  labelIds: z.array(idSchema).max(50, 'At most 50 labels allowed').optional(),
 });
 
 export const updateCardBodySchema = z
@@ -35,8 +35,8 @@ export const updateCardBodySchema = z
     title: trimmedString('Card title', 1, 200).optional(),
     description: trimmedString('Description', 1, 5000).nullable().optional(),
     dueDate: isoDateTimeSchema.nullable().optional(),
-    assigneeIds: z.array(idSchema).optional(),
-    labelIds: z.array(idSchema).optional(),
+    assigneeIds: z.array(idSchema).max(100, 'At most 100 assignees allowed').optional(),
+    labelIds: z.array(idSchema).max(50, 'At most 50 labels allowed').optional(),
     isArchived: z.boolean().optional(),
   })
   .refine(atLeastOneField, { message: AT_LEAST_ONE_FIELD_MESSAGE });

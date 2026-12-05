@@ -176,6 +176,10 @@ describe('Middleware and error handling', () => {
       throw new Error('Sensitive DB password=secret123 stack leak');
     });
 
+    miniApp.get('/internal-app-err', () => {
+      throw AppError.internal('Internal DB pool configuration leaked');
+    });
+
     miniApp.use(notFoundMiddleware);
     miniApp.use(createErrorHandlerMiddleware());
 
@@ -210,6 +214,11 @@ describe('Middleware and error handling', () => {
     });
     expect(JSON.stringify(crashRes.body)).not.toContain('secret123');
     expect(JSON.stringify(crashRes.body)).not.toContain('stack');
+
+    const internalAppErrRes = await request(miniApp).get('/internal-app-err');
+    expect(internalAppErrRes.status).toBe(500);
+    expect(internalAppErrRes.body.error.message).toBe('Internal server error');
+    expect(JSON.stringify(internalAppErrRes.body)).not.toContain('Internal DB pool');
   });
 
   it('returns standardized 429 RATE_LIMIT_EXCEEDED and exempts health routes', async () => {

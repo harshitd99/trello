@@ -422,4 +422,18 @@ describe('@trello/config', () => {
     expect(() => parseEnv({ ...DEV_ENV, HTTP_RATE_LIMIT_MAX: '0' })).toThrow(EnvValidationError);
     expect(() => parseEnv({ ...DEV_ENV, RATE_LIMIT_MAX: '-5' })).toThrow(EnvValidationError);
   });
+
+  it('rejects 6to4, Teredo, site-local IPv6 transitions and additional metadata hostnames in webhook URLs', () => {
+    for (const blockedUrl of [
+      'https://[2002:7f00:1::]/hook',
+      'https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/hook',
+      'https://[fec0::1]/hook',
+      'https://metadata.goog/computeMetadata/v1',
+      'https://instance-data/latest',
+    ]) {
+      expect(() => parseEnv({ ...DEV_ENV, ERROR_TRACKING_WEBHOOK_URL: blockedUrl })).toThrow(
+        EnvValidationError,
+      );
+    }
+  });
 });

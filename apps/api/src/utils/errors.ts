@@ -138,9 +138,12 @@ export function normalizeError(error: unknown): AppError {
  * Formats an AppError into the shared @trello/types ApiErrorResponse envelope.
  */
 export function buildErrorResponse(error: AppError, requestId?: string): ApiErrorResponse {
+  const safeMessage =
+    !error.isOperational && error.statusCode >= 500 ? 'Internal server error' : error.message;
+
   const apiError: ApiError = {
     code: error.code,
-    message: error.message,
+    message: safeMessage,
     ...(error.details && error.details.length > 0 ? { details: error.details } : {}),
     ...(requestId ? { requestId } : {}),
   };

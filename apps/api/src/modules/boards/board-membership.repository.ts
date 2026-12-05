@@ -39,6 +39,7 @@ export interface BoardMembershipRepository extends BoardMembershipLookupReposito
   findById(membershipId: string): Promise<BoardMembership | null>;
   findDtoById(membershipId: string): Promise<BoardMemberDto | null>;
   findByBoardAndUser(boardId: string, userId: string): Promise<BoardMembership | null>;
+  listBoardIdsByOrganizationAndUser?(organizationId: string, userId: string): Promise<string[]>;
   listByBoard(
     boardId: string,
     query: ListBoardMembersQuery,
@@ -236,5 +237,21 @@ export class MongooseBoardMembershipRepository implements BoardMembershipReposit
     }).exec();
 
     return result.deletedCount ?? 0;
+  }
+
+  async listBoardIdsByOrganizationAndUser(
+    organizationId: string,
+    userId: string,
+  ): Promise<string[]> {
+    if (!mongoose.isValidObjectId(organizationId) || !mongoose.isValidObjectId(userId)) {
+      return [];
+    }
+
+    const boardIds = await BoardMembershipModel.distinct('boardId', {
+      organizationId: new mongoose.Types.ObjectId(organizationId),
+      userId: new mongoose.Types.ObjectId(userId),
+    }).exec();
+
+    return boardIds.map((id) => String(id));
   }
 }

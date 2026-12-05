@@ -98,6 +98,7 @@ export function createActivityModule(options: CreateActivityRouterOptions): Acti
     new ActivityService({
       activityRepository,
       authorizationService,
+      boardMembershipRepository,
       logger: options.logger,
     });
 

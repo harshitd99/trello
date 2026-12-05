@@ -170,4 +170,17 @@ describe('@trello/validation list, card, comment, and label schemas', () => {
       limit: 20,
     });
   });
+
+  it('caps assigneeIds, labelIds, and reorder listIds arrays to prevent query amplification', () => {
+    const uniqueIds = (count: number) =>
+      Array.from({ length: count }, (_, i) => i.toString(16).padStart(24, '0'));
+
+    expect(() =>
+      createCardBodySchema.parse({ title: 'Too many assignees', assigneeIds: uniqueIds(101) }),
+    ).toThrow(/At most 100/);
+    expect(() =>
+      createCardBodySchema.parse({ title: 'Too many labels', labelIds: uniqueIds(51) }),
+    ).toThrow(/At most 50/);
+    expect(() => reorderListsBodySchema.parse({ listIds: uniqueIds(501) })).toThrow(/At most 500/);
+  });
 });

@@ -14,7 +14,9 @@ const BLOCKED_EXACT_HOSTNAMES = new Set([
   'ip6-localhost',
   'ip6-loopback',
   'metadata',
+  'metadata.goog',
   'metadata.google.internal',
+  'instance-data',
   'host.docker.internal',
 ]);
 
@@ -150,10 +152,32 @@ function isBlockedIpv6(ip: string): boolean {
   }
 
   // NAT64 (64:ff9b::/96 and 64:ff9b:1::/48)
-  if (words[0] === 0x0064 && words[1] === 0xff9b && words[2] === 0 && words[3] === 0) {
+  if (
+    words[0] === 0x0064 &&
+    words[1] === 0xff9b &&
+    words[2] === 0 &&
+    words[3] === 0 &&
+    words[4] === 0 &&
+    words[5] === 0
+  ) {
     return isBlockedIpv4(wordsToIpv4(words[6]!, words[7]!));
   }
   if (words[0] === 0x0064 && words[1] === 0xff9b && words[2] === 0x0001) {
+    return true;
+  }
+
+  // 6to4 (2002::/16) can encapsulate private/loopback IPv4 in words[1..2]
+  if (words[0] === 0x2002) {
+    return true;
+  }
+
+  // Teredo (2001::/32)
+  if (words[0] === 0x2001 && words[1] === 0) {
+    return true;
+  }
+
+  // Deprecated IPv6 site-local (fec0::/10)
+  if ((words[0]! & 0xffc0) === 0xfec0) {
     return true;
   }
 

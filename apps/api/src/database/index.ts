@@ -33,6 +33,7 @@ export interface ConnectDatabaseOptions {
   connectTimeoutMS?: number;
   socketTimeoutMS?: number;
   maxPoolSize?: number;
+  onStateChange?: (ready: boolean) => void;
 }
 
 export interface DisconnectDatabaseOptions {
@@ -44,9 +45,11 @@ const DEFAULT_SERVER_SELECTION_TIMEOUT_MS = 5000;
 const DEFAULT_CONNECT_TIMEOUT_MS = 10000;
 const DEFAULT_SOCKET_TIMEOUT_MS = 45000;
 const DEFAULT_MAX_POOL_SIZE = 10;
+const DEFAULT_READINESS_PING_TIMEOUT_MS = 3000;
 const MONGO_CREDENTIALS_REGEX = /(mongodb(?:\+srv)?:\/\/)([^@\s/]+@)/gi;
 
 const registeredConnections = new WeakSet<DatabaseConnectionLike>();
+const connectionStateCallbacks = new WeakMap<DatabaseConnectionLike, (ready: boolean) => void>();
 
 export class DatabaseConnectionError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
@@ -80,14 +83,17 @@ function registerConnectionListeners(connection: DatabaseConnectionLike, logger:
   registeredConnections.add(connection);
 
   connection.on('connected', () => {
+    connectionStateCallbacks.get(connection)?.(true);
     logger.info('MongoDB connection established');
   });
 
   connection.on('reconnected', () => {
+    connectionStateCallbacks.get(connection)?.(true);
     logger.info('MongoDB connection re-established');
   });
 
   connection.on('disconnected', () => {
+    connectionStateCallbacks.get(connection)?.(false);
     logger.warn('MongoDB connection disconnected');
   });
 
@@ -105,6 +111,10 @@ export async function connectDatabase(options: ConnectDatabaseOptions): Promise<
 
   if (!options.uri || options.uri.trim().length === 0) {
     throw new DatabaseConnectionError('MongoDB connection URI is missing');
+  }
+
+  if (options.onStateChange) {
+    connectionStateCallbacks.set(client.connection, options.onStateChange);
   }
 
   if (client.connection.readyState === 1) {
@@ -186,11 +196,24 @@ export async function checkDatabaseReadiness(client: DatabaseClient = mongoose):
     return true;
   }
 
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await admin.ping();
+    await Promise.race([
+      admin.ping(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('Database readiness ping timed out'));
+        }, DEFAULT_READINESS_PING_TIMEOUT_MS);
+        timer.unref?.();
+      }),
+    ]);
     return true;
   } catch {
     return false;
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
   }
 }
 

@@ -321,6 +321,10 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
     });
 
     socket.on('board:leave', (payload) => {
+      if (!enforceRateLimit('board:leave')) {
+        return;
+      }
+
       const parsed = joinBoardSocketPayloadSchema.safeParse(payload);
       if (!parsed.success) {
         metrics?.recordSocketEvent('board:leave', 'error');
@@ -395,6 +399,10 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
     });
 
     socket.on('organization:leave', (payload) => {
+      if (!enforceRateLimit('organization:leave')) {
+        return;
+      }
+
       const parsed = joinOrganizationSocketPayloadSchema.safeParse(payload);
       if (!parsed.success) {
         metrics?.recordSocketEvent('organization:leave', 'error');
@@ -453,7 +461,7 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
     const sockets = await io.in(userRoom(targetUserId)).fetchSockets();
     const roomName = boardRoom(boardId);
     for (const remoteSocket of sockets) {
-      remoteSocket.leave(roomName);
+      await remoteSocket.leave(roomName);
       remoteSocket.data.boardOrgs.delete(boardId);
       const { removedUserId } = presenceRegistry.leaveBoard(boardId, remoteSocket.id, targetUserId);
       if (removedUserId) {
@@ -466,7 +474,7 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
     const roomName = boardRoom(boardId);
     const sockets = await io.in(roomName).fetchSockets();
     for (const remoteSocket of sockets) {
-      remoteSocket.leave(roomName);
+      await remoteSocket.leave(roomName);
       remoteSocket.data.boardOrgs.delete(boardId);
       presenceRegistry.leaveBoard(boardId, remoteSocket.id, remoteSocket.data.user.id);
     }
@@ -476,10 +484,10 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
     const sockets = await io.in(userRoom(targetUserId)).fetchSockets();
     const orgRoomName = organizationRoom(organizationId);
     for (const remoteSocket of sockets) {
-      remoteSocket.leave(orgRoomName);
+      await remoteSocket.leave(orgRoomName);
       for (const [joinedBoardId, joinedOrgId] of remoteSocket.data.boardOrgs.entries()) {
         if (joinedOrgId === organizationId) {
-          remoteSocket.leave(boardRoom(joinedBoardId));
+          await remoteSocket.leave(boardRoom(joinedBoardId));
           remoteSocket.data.boardOrgs.delete(joinedBoardId);
           const { removedUserId } = presenceRegistry.leaveBoard(
             joinedBoardId,
@@ -494,12 +502,47 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
     }
   };
 
+  const evictOrganizationRoom = async (organizationId: string) => {
+    const orgRoomName = organizationRoom(organizationId);
+    const sockets = await io.in(orgRoomName).fetchSockets();
+    for (const remoteSocket of sockets) {
+      await remoteSocket.leave(orgRoomName);
+      for (const [joinedBoardId, joinedOrgId] of remoteSocket.data.boardOrgs.entries()) {
+        if (joinedOrgId === organizationId) {
+          await remoteSocket.leave(boardRoom(joinedBoardId));
+          remoteSocket.data.boardOrgs.delete(joinedBoardId);
+          presenceRegistry.leaveBoard(joinedBoardId, remoteSocket.id, remoteSocket.data.user.id);
+        }
+      }
+    }
+
+    // Also clear any sockets joined only to child board rooms under the deleted organization.
+    const allSockets = await io.fetchSockets();
+    for (const remoteSocket of allSockets) {
+      for (const [joinedBoardId, joinedOrgId] of remoteSocket.data.boardOrgs.entries()) {
+        if (joinedOrgId === organizationId) {
+          await remoteSocket.leave(boardRoom(joinedBoardId));
+          remoteSocket.data.boardOrgs.delete(joinedBoardId);
+          presenceRegistry.leaveBoard(joinedBoardId, remoteSocket.id, remoteSocket.data.user.id);
+        }
+      }
+    }
+  };
+
+  const runBackgroundEviction = (context: string, task: Promise<void>) => {
+    void task.catch((error) => {
+      logger.warn({ err: error, context }, 'Background socket room eviction failed');
+    });
+  };
+
   const broadcastPacket = (packet: RealtimeDispatchPacket) => {
     if (packet.activity) {
-      const roomTargets = packet.activity.boardId
-        ? [boardRoom(packet.activity.boardId), organizationRoom(packet.activity.organizationId)]
-        : [organizationRoom(packet.activity.organizationId)];
-      io.to(roomTargets).emit('activity:created', { activity: packet.activity });
+      // Board-scoped activity is delivered only to joined members of that board to avoid
+      // leaking private board metadata to non-member organization viewers/members.
+      const roomTarget = packet.activity.boardId
+        ? boardRoom(packet.activity.boardId)
+        : organizationRoom(packet.activity.organizationId);
+      io.to(roomTarget).emit('activity:created', { activity: packet.activity });
     }
 
     for (const notification of packet.notifications) {
@@ -521,7 +564,20 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
           timestamp: packet.timestamp,
         },
       );
-      void evictUserFromOrganization(packet.organizationId, detail.userId);
+      runBackgroundEviction(
+        'organization:member_removed',
+        evictUserFromOrganization(packet.organizationId, detail.userId),
+      );
+      return;
+    }
+
+    if (detail.event === 'organization:deleted') {
+      io.to(organizationRoom(packet.organizationId)).emit('organization:deleted', {
+        organizationId: packet.organizationId,
+        actorId: packet.actorId,
+        timestamp: packet.timestamp,
+      });
+      runBackgroundEviction('organization:deleted', evictOrganizationRoom(packet.organizationId));
       return;
     }
 
@@ -539,14 +595,14 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
 
     switch (detail.event) {
       case 'board:updated':
-        io.to([bRoom, organizationRoom(packet.organizationId)]).emit('board:updated', {
+        io.to(bRoom).emit('board:updated', {
           ...meta,
           board: detail.board,
         });
         break;
       case 'board:deleted':
-        io.to([bRoom, organizationRoom(packet.organizationId)]).emit('board:deleted', meta);
-        void evictBoardRoom(packet.boardId);
+        io.to(bRoom).emit('board:deleted', meta);
+        runBackgroundEviction('board:deleted', evictBoardRoom(packet.boardId));
         break;
       case 'board:member_added':
         io.to([bRoom, userRoom(detail.member.userId)]).emit('board:member_added', {
@@ -566,7 +622,10 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
           memberId: detail.memberId,
           userId: detail.userId,
         });
-        void evictUserFromBoard(packet.boardId, detail.userId);
+        runBackgroundEviction(
+          'board:member_removed',
+          evictUserFromBoard(packet.boardId, detail.userId),
+        );
         break;
       case 'list:created':
         io.to(bRoom).emit('list:created', { ...meta, list: detail.list });

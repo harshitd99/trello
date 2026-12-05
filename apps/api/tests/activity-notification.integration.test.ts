@@ -264,14 +264,22 @@ describe('Activity feeds and Notifications API, authorization, IDOR, and cascade
       ]),
     );
 
-    // Organization activity includes member.added
+    // Organization activity includes org-level member.added, while hiding board activity
+    // for boards Charlie does not belong to.
     const orgActRes = await request(app)
       .get(`/api/v1/organizations/${orgId}/activity?limit=50`)
       .set('Authorization', `Bearer ${charlie.token}`);
     expect(orgActRes.status).toBe(200);
-    expect((orgActRes.body.data as ActivityDto[]).some((a) => a.type === 'member.added')).toBe(
-      true,
-    );
+    const charlieOrgAct = orgActRes.body.data as ActivityDto[];
+    expect(charlieOrgAct.some((a) => a.type === 'member.added')).toBe(true);
+    expect(charlieOrgAct.some((a) => a.boardId === boardId)).toBe(false);
+
+    // Board member Bob sees his board's activity inside the organization activity feed.
+    const bobOrgActRes = await request(app)
+      .get(`/api/v1/organizations/${orgId}/activity?limit=50`)
+      .set('Authorization', `Bearer ${bob.token}`);
+    expect(bobOrgActRes.status).toBe(200);
+    expect((bobOrgActRes.body.data as ActivityDto[]).some((a) => a.boardId === boardId)).toBe(true);
 
     // Outsider denied org/board/card activity (403); non-board-member Charlie denied board activity (403)
     expect(
@@ -375,5 +383,84 @@ describe('Activity feeds and Notifications API, authorization, IDOR, and cascade
           .set('Authorization', `Bearer ${bob.token}`)
       ).status,
     ).toBe(404);
+  });
+
+  it('removes board assignees and board notifications when a member is removed from a board', async () => {
+    const { app } = createActivityNotificationTestApp();
+
+    const alice = await signup(app, 'alice-rem@an.test', 'alice_rem', 'Alice Owner');
+    const bob = await signup(app, 'bob-rem@an.test', 'bob_rem', 'Bob Target');
+
+    const orgId = (
+      await request(app)
+        .post('/api/v1/organizations')
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ name: 'Removal Org', slug: 'removal-org' })
+    ).body.data.id as string;
+
+    await request(app)
+      .post(`/api/v1/organizations/${orgId}/members`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ userId: bob.id, role: 'member' });
+
+    const boardId = (
+      await request(app)
+        .post('/api/v1/boards')
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ organizationId: orgId, name: 'Private Board' })
+    ).body.data.id as string;
+
+    const addBoardMemRes = await request(app)
+      .post(`/api/v1/boards/${boardId}/members`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ userId: bob.id, role: 'member' });
+    expect(addBoardMemRes.status).toBe(201);
+    const boardMemberId = addBoardMemRes.body.data.id as string;
+
+    const list1Id = (
+      await request(app)
+        .post(`/api/v1/boards/${boardId}/lists`)
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ name: 'Backlog' })
+    ).body.data.id as string;
+
+    const createdCardId = (
+      await request(app)
+        .post(`/api/v1/lists/${list1Id}/cards`)
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ title: 'Confidential Card', assigneeIds: [bob.id] })
+    ).body.data.id as string;
+
+    // Clear Bob's unread notifications before board removal
+    await request(app)
+      .patch('/api/v1/notifications/read-all')
+      .set('Authorization', `Bearer ${bob.token}`);
+
+    const removeRes = await request(app)
+      .delete(`/api/v1/boards/${boardId}/members/${boardMemberId}`)
+      .set('Authorization', `Bearer ${alice.token}`);
+    expect(removeRes.status).toBe(200);
+
+    // Card assignee should be stripped immediately
+    const cardDetailRes = await request(app)
+      .get(`/api/v1/cards/${createdCardId}`)
+      .set('Authorization', `Bearer ${alice.token}`);
+    expect(cardDetailRes.status).toBe(200);
+    expect(cardDetailRes.body.data.assigneeIds).not.toContain(bob.id);
+
+    // Subsequent comments on the card must NOT notify removed member Bob
+    const commentRes = await request(app)
+      .post(`/api/v1/cards/${createdCardId}/comments`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ content: 'Post-removal update' });
+    expect(commentRes.status).toBe(201);
+
+    const bobNotifsAfter = await request(app)
+      .get('/api/v1/notifications?unreadOnly=true')
+      .set('Authorization', `Bearer ${bob.token}`);
+    expect(bobNotifsAfter.status).toBe(200);
+    expect((bobNotifsAfter.body.data as Notification[]).some((n) => n.boardId === boardId)).toBe(
+      false,
+    );
   });
 });

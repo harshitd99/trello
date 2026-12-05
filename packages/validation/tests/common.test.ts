@@ -32,6 +32,7 @@ describe('@trello/validation common schemas', () => {
   it('validates password bounds', () => {
     expect(passwordSchema.parse('StrongPass123')).toBe('StrongPass123');
     expect(() => passwordSchema.parse('short')).toThrow();
+    expect(() => passwordSchema.parse('        ')).toThrow();
     expect(() => passwordSchema.parse('a'.repeat(129))).toThrow();
   });
 

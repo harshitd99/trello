@@ -47,6 +47,21 @@ export function createTelemetryRouter(options: CreateTelemetryRouterOptions): Ro
   router.post(
     '/errors',
     telemetryLimiter,
+    (req: Request, _res: Response, next: NextFunction) => {
+      const rawLength = req.headers['content-length'];
+      const contentLength = typeof rawLength === 'string' ? Number(rawLength) : NaN;
+      if (Number.isFinite(contentLength) && contentLength > TELEMETRY_MAX_BYTES) {
+        next(
+          new AppError({
+            statusCode: 413,
+            code: 'BAD_REQUEST',
+            message: 'Request payload is too large',
+          }),
+        );
+        return;
+      }
+      next();
+    },
     telemetryJsonParser,
     (req: Request, _res: Response, next: NextFunction) => {
       if (

@@ -33,18 +33,37 @@ function toStatusClass(statusCode: number): string {
   return '1xx';
 }
 
-const OBJECT_ID_SEGMENT_REGEX = /^[a-f0-9]{24}$/i;
-const UUID_SEGMENT_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const KNOWN_ROUTE_SEGMENTS = new Set([
+  'api',
+  'v1',
+  'auth',
+  'organizations',
+  'members',
+  'activity',
+  'boards',
+  'lists',
+  'cards',
+  'labels',
+  'comments',
+  'notifications',
+  'telemetry',
+  'errors',
+  'health',
+  'ready',
+  'metrics',
+  'users',
+]);
+
+const ALLOWED_HTTP_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
 
 function sanitizeBaseSegments(pathWithoutQuery: string, routeSegmentCount: number): string {
   const segments = pathWithoutQuery.split('/').filter((segment) => segment.length > 0);
   const baseCount = Math.max(0, segments.length - routeSegmentCount);
   const baseSegments = segments.slice(0, baseCount).map((segment) => {
-    if (OBJECT_ID_SEGMENT_REGEX.test(segment) || UUID_SEGMENT_REGEX.test(segment)) {
-      return ':id';
+    if (KNOWN_ROUTE_SEGMENTS.has(segment.toLowerCase())) {
+      return segment.toLowerCase();
     }
-    return segment;
+    return ':id';
   });
 
   return baseSegments.length > 0 ? `/${baseSegments.join('/')}` : '';
@@ -167,7 +186,8 @@ export class AppMetrics {
     statusCode: number,
     durationSeconds: number,
   ): void {
-    const normalizedMethod = method.toUpperCase();
+    const upperMethod = method.toUpperCase();
+    const normalizedMethod = ALLOWED_HTTP_METHODS.has(upperMethod) ? upperMethod : 'OTHER';
     this.httpRequestsTotal.inc({
       method: normalizedMethod,
       route,

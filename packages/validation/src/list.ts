@@ -36,6 +36,7 @@ export const reorderListsBodySchema = z.object({
   listIds: z
     .array(idSchema)
     .min(1, 'At least one list ID is required')
+    .max(500, 'At most 500 lists can be reordered at once')
     .refine((ids) => new Set(ids).size === ids.length, {
       message: 'Duplicate list IDs are not allowed',
     }),

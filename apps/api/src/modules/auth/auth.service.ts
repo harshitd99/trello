@@ -220,6 +220,11 @@ export class AuthService {
     }
 
     const tokenHash = hashRefreshToken(parsedToken.data);
+    const existing = await this.refreshTokenRepository.findByTokenHash(tokenHash);
+    if (existing) {
+      await this.refreshTokenRepository.revokeFamily(existing.familyId, 'logout');
+      return;
+    }
     await this.refreshTokenRepository.revokeByTokenHash(tokenHash, 'logout');
   }
 

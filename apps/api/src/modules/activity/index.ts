@@ -11,6 +11,7 @@ export {
   MongooseActivityRepository,
   type ActivityRepository,
   type CreateActivityRecordInput,
+  type ListOrganizationActivityOptions,
 } from './activity.repository.js';
 export { ActivityService, type ActivityServiceDependencies } from './activity.service.js';
 export { ActivityController } from './activity.controller.js';

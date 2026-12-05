@@ -30,7 +30,7 @@ export interface OrganizationModuleOptions {
   authorizationService?: AuthorizationService;
   organizationService?: OrganizationService;
   generateSlugSuffix?: () => string;
-  onOrganizationDeleted?: (organizationId: string) => Promise<unknown>;
+  onOrganizationDeleted?: (organizationId: string, actorId?: string) => Promise<unknown>;
 }
 
 export interface CreateOrganizationRouterOptions extends OrganizationModuleOptions {

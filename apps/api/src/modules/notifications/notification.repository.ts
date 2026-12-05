@@ -34,6 +34,7 @@ export interface NotificationRepository {
   deleteByBoardId?(boardId: string): Promise<number>;
   deleteByOrganizationId?(organizationId: string): Promise<number>;
   deleteByOrganizationAndUser?(organizationId: string, userId: string): Promise<number>;
+  deleteByBoardAndUser?(boardId: string, userId: string): Promise<number>;
 }
 
 export class MongooseNotificationRepository implements NotificationRepository {
@@ -233,6 +234,17 @@ export class MongooseNotificationRepository implements NotificationRepository {
     }
     const res = await NotificationModel.deleteMany({
       organizationId: new mongoose.Types.ObjectId(organizationId),
+      recipientId: new mongoose.Types.ObjectId(userId),
+    }).exec();
+    return res.deletedCount ?? 0;
+  }
+
+  async deleteByBoardAndUser(boardId: string, userId: string): Promise<number> {
+    if (!mongoose.isValidObjectId(boardId) || !mongoose.isValidObjectId(userId)) {
+      return 0;
+    }
+    const res = await NotificationModel.deleteMany({
+      boardId: new mongoose.Types.ObjectId(boardId),
       recipientId: new mongoose.Types.ObjectId(userId),
     }).exec();
     return res.deletedCount ?? 0;

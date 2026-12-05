@@ -92,7 +92,12 @@ export function createAuthModule(options: CreateAuthRouterOptions): AuthRouterBu
     controller.refresh,
   );
 
-  router.post('/logout', validateRequest({ body: logoutBodySchema }), controller.logout);
+  router.post(
+    '/logout',
+    authRateLimiter,
+    validateRequest({ body: logoutBodySchema }),
+    controller.logout,
+  );
 
   router.get('/me', authenticate, controller.me);
 

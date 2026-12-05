@@ -99,14 +99,24 @@ export function createAppWithRuntime(options: CreateAppOptions = {}): AppRuntime
   );
   app.use(createCorsMiddleware(config.cors));
   const defaultJsonParser = express.json({ limit: '1mb' });
+  const defaultUrlencodedParser = express.urlencoded({ extended: true, limit: '1mb' });
+  const isTelemetryPath = (requestPath: string) =>
+    requestPath.toLowerCase().startsWith('/api/v1/telemetry');
+
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/v1/telemetry')) {
+    if (isTelemetryPath(req.path)) {
       next();
       return;
     }
     defaultJsonParser(req, res, next);
   });
-  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+  app.use((req, res, next) => {
+    if (isTelemetryPath(req.path)) {
+      next();
+      return;
+    }
+    defaultUrlencodedParser(req, res, next);
+  });
   app.use(
     createRateLimitMiddleware({
       windowMs: config.rateLimit.windowMs,

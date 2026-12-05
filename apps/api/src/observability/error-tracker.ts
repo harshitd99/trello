@@ -53,7 +53,7 @@ const OBJECT_ID_OR_UUID_REGEX =
 const JWT_TOKEN_REGEX = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*\b/g;
 const AUTH_SCHEME_REGEX = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{4,}/gi;
 const CONNECTION_URI_CREDS_REGEX =
-  /\b(mongodb(?:\+srv)?|postgres(?:ql)?|redis|rediss|amqp):\/\/[^\s"'`<>@]+@/gi;
+  /\b(https?|mongodb(?:\+srv)?|postgres(?:ql)?|redis|rediss|amqp):\/\/[^\s"'`<>@]+@/gi;
 const SENSITIVE_KV_REGEX =
   /\b(authorization|cookie|set-cookie|x-api-key|x-auth-token|proxy-authorization|password|passwd|secret|access_?token|refresh_?token|api_?key)\b(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
 
@@ -83,7 +83,7 @@ function sanitizeMetadataValue(value: unknown, depth = 0): unknown {
     const sanitized: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
       if (
-        /^(?:password|secret|token|accessToken|refreshToken|cookie|cookies|authorization|apiKey)$/i.test(
+        /^(?:password|passwd|secret|token|access_?token|refresh_?token|cookie|cookies|set-cookie|authorization|proxy-authorization|api_?key|x-api-key|x-auth-token)$/i.test(
           key,
         )
       ) {
@@ -206,6 +206,9 @@ function postPinnedWebhook(
  * Structured error tracker emitting fingerprinted Pino records, metrics counters,
  * and optional SSRF-protected sanitized webhook alerts without vendor lock-in.
  */
+const CLIENT_WEBHOOK_WINDOW_MS = 60_000;
+const CLIENT_WEBHOOK_MAX_PER_WINDOW = 10;
+
 export class StructuredErrorTracker implements ErrorTracker {
   private readonly logger: Logger;
   private readonly metrics?: AppMetrics;
@@ -216,6 +219,7 @@ export class StructuredErrorTracker implements ErrorTracker {
   private readonly requireHttpsWebhook: boolean;
   private totalCaptured = 0;
   private lastErrorAt: string | null = null;
+  private clientWebhookTimestamps: number[] = [];
 
   constructor(options: StructuredErrorTrackerOptions = {}) {
     this.logger = options.logger ?? createSilentLogger();
@@ -279,6 +283,14 @@ export class StructuredErrorTracker implements ErrorTracker {
       this.logger.warn(logPayload, 'Tracked operational error');
     }
 
+    if (source === 'client' && !this.allowClientWebhookDispatch()) {
+      this.logger.warn(
+        { fingerprint, source, route: safeRoute },
+        'Client telemetry webhook dispatch throttled for current window',
+      );
+      return fingerprint;
+    }
+
     void this.dispatchWebhook({
       fingerprint,
       timestamp,
@@ -309,6 +321,16 @@ export class StructuredErrorTracker implements ErrorTracker {
       totalCaptured: this.totalCaptured,
       lastErrorAt: this.lastErrorAt,
     };
+  }
+
+  private allowClientWebhookDispatch(now = Date.now()): boolean {
+    const cutoff = now - CLIENT_WEBHOOK_WINDOW_MS;
+    this.clientWebhookTimestamps = this.clientWebhookTimestamps.filter((ts) => ts > cutoff);
+    if (this.clientWebhookTimestamps.length >= CLIENT_WEBHOOK_MAX_PER_WINDOW) {
+      return false;
+    }
+    this.clientWebhookTimestamps.push(now);
+    return true;
   }
 
   private async dispatchWebhook(payload: Record<string, unknown>): Promise<void> {
