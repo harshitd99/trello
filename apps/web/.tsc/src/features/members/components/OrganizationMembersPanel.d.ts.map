@@ -1,1 +1,1 @@
-{"version":3,"file":"OrganizationMembersPanel.d.ts","sourceRoot":"","sources":["../../../../../src/features/members/components/OrganizationMembersPanel.tsx"],"names":[],"mappings":"AAoBA,wBAAgB,wBAAwB,uCAmSvC"}
+{"version":3,"file":"OrganizationMembersPanel.d.ts","sourceRoot":"","sources":["../../../../../src/features/members/components/OrganizationMembersPanel.tsx"],"names":[],"mappings":"AAuBA,MAAM,WAAW,6BAA6B;IAC5C,aAAa,CAAC,EAAE,OAAO,CAAC;CACzB;AAED,wBAAgB,wBAAwB,CAAC,EAAE,aAAqB,EAAE,EAAE,6BAA6B,sCA6VhG"}

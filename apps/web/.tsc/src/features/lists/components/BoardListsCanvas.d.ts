@@ -4,6 +4,8 @@ export interface BoardListsCanvasProps {
     organizationId?: string;
     boardRole: BoardRole;
     organizationRole?: OrganizationRole;
+    initialCardId?: string | null;
+    onClearInitialCardId?: () => void;
 }
-export declare function BoardListsCanvas({ boardId, organizationId, boardRole, organizationRole, }: BoardListsCanvasProps): import("react").JSX.Element;
+export declare function BoardListsCanvas({ boardId, organizationId, boardRole, organizationRole, initialCardId, onClearInitialCardId, }: BoardListsCanvasProps): import("react").JSX.Element;
 //# sourceMappingURL=BoardListsCanvas.d.ts.map

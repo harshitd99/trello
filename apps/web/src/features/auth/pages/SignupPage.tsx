@@ -10,6 +10,7 @@ export function SignupPage() {
 
   return (
     <AuthLayout
+      mode="signup"
       title="Create your account"
       subtitle="Get started with your collaborative workspace."
       footer={

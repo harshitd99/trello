@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-export type AlertVariant = 'error' | 'success' | 'info';
+export type AlertVariant = 'error' | 'success' | 'info' | 'warning';
 export interface AlertProps {
     variant?: AlertVariant;
     children: ReactNode;

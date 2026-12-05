@@ -14,6 +14,7 @@ export { OrganizationProvider } from './components/OrganizationProvider';
 export type { OrganizationProviderProps } from './components/OrganizationProvider';
 export { OrganizationSwitcher } from './components/OrganizationSwitcher';
 export { OrganizationWorkspaceCard } from './components/OrganizationWorkspaceCard';
+export { WorkspacePage } from './pages/WorkspacePage';
 export { OrganizationContext } from './context/OrganizationContext';
 export { useOptionalOrganizations, useOrganizations } from './hooks/useOrganizations';
 export type {

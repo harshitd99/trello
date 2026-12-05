@@ -8,6 +8,7 @@ export {
   markNotificationReadRequest,
 } from './api/notificationsApi';
 export { NotificationBellMenu } from './components/NotificationBellMenu';
+export { NotificationsPage } from './pages/NotificationsPage';
 export { useNotifications, type UseNotificationsResult } from './hooks/useNotifications';
 export type {
   ListNotificationsQuery,

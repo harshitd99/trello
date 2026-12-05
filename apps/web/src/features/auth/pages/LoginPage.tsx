@@ -10,8 +10,9 @@ export function LoginPage() {
 
   return (
     <AuthLayout
+      mode="login"
       title="Welcome back"
-      subtitle="Sign in to access your Trello workspace."
+      subtitle="Sign in to continue to your Trello workspace."
       footer={
         <>
           Don&apos;t have an account? <Link to="/signup">Create one</Link>

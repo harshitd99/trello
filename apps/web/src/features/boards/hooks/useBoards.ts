@@ -10,7 +10,8 @@ import {
 import type { BoardSummary, CreateBoardInput, PaginatedResult } from '../types';
 
 export interface UseBoardsOptions {
-  organizationId: string | undefined;
+  organizationId?: string | undefined;
+  allowAllOrganizations?: boolean;
   includeArchived?: boolean;
   search?: string;
   limit?: number;
@@ -18,6 +19,7 @@ export interface UseBoardsOptions {
 
 export function useBoards({
   organizationId,
+  allowAllOrganizations = false,
   includeArchived = false,
   search = '',
   limit = 20,
@@ -42,7 +44,7 @@ export function useBoards({
   const boardsQuery = useQuery<PaginatedResult<BoardSummary>, Error>({
     queryKey: getBoardsQueryKey(organizationId, queryParams),
     queryFn: () => listBoardsRequest(queryParams),
-    enabled: Boolean(organizationId),
+    enabled: allowAllOrganizations || Boolean(organizationId),
   });
 
   const totalPages = boardsQuery.data?.meta.totalPages ?? 0;
@@ -59,6 +61,9 @@ export function useBoards({
       queryClient.setQueryData<BoardSummary>(getBoardDetailQueryKey(created.id), created);
       await queryClient.invalidateQueries({
         queryKey: getBoardsScopeKey(created.organizationId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: getBoardsScopeKey(undefined),
       });
     },
   });

@@ -291,6 +291,17 @@ export function SocketProvider({
       }
     };
 
+    const onOrgDeleted: ServerToClientEvents['organization:deleted'] = ({ organizationId }) => {
+      joinedOrganizationsRef.current.delete(organizationId);
+      void queryClient.invalidateQueries({ queryKey: ['organizations'] });
+      void queryClient.invalidateQueries({ queryKey: ['boards'] });
+      void queryClient.invalidateQueries({ queryKey: ['board'] });
+      void queryClient.invalidateQueries({ queryKey: ['organization-members', organizationId] });
+      void queryClient.invalidateQueries({
+        queryKey: ['activity', 'organization', organizationId],
+      });
+    };
+
     const isSelfEcho = (actorId?: string): boolean =>
       Boolean(actorId && user?.id && actorId === user.id);
 
@@ -461,6 +472,7 @@ export function SocketProvider({
     socketClient.on('board:member_updated', onBoardMembershipChanged);
     socketClient.on('board:member_removed', onBoardMemberRemoved);
     socketClient.on('organization:member_removed', onOrgMemberRemoved);
+    socketClient.on('organization:deleted', onOrgDeleted);
 
     socketClient.on('list:created', onListChanged);
     socketClient.on('list:updated', onListChanged);
@@ -501,6 +513,7 @@ export function SocketProvider({
       socketClient.off('board:member_updated', onBoardMembershipChanged);
       socketClient.off('board:member_removed', onBoardMemberRemoved);
       socketClient.off('organization:member_removed', onOrgMemberRemoved);
+      socketClient.off('organization:deleted', onOrgDeleted);
 
       socketClient.off('list:created', onListChanged);
       socketClient.off('list:updated', onListChanged);

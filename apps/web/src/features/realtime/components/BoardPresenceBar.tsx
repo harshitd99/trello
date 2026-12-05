@@ -1,20 +1,10 @@
 import type { BoardPresenceUser } from '@trello/types';
+import { Avatar } from '../../../components';
 import type { RealtimeConnectionStatus } from '../context/RealtimeContext';
 
 export interface BoardPresenceBarProps {
   connectionStatus: RealtimeConnectionStatus;
   users: readonly BoardPresenceUser[];
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) {
-    return '?';
-  }
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 function getStatusLabel(status: RealtimeConnectionStatus): string {
@@ -44,15 +34,14 @@ export function BoardPresenceBar({ connectionStatus, users }: BoardPresenceBarPr
       </span>
 
       {users.length > 0 ? (
-        <ul className="board-presence__list" aria-label="Active collaborators">
+        <ul className="board-presence__list avatar-group" aria-label="Active collaborators">
           {users.map((entry) => (
             <li
               key={entry.user.id}
-              className={`presence-avatar presence-avatar--${entry.status}`}
               title={`${entry.user.name} (@${entry.user.username}) · ${entry.status}`}
               aria-label={`${entry.user.name} (${entry.status})`}
             >
-              {getInitials(entry.user.name)}
+              <Avatar name={entry.user.name} seed={entry.user.id} size="xs" status={entry.status} />
             </li>
           ))}
         </ul>
