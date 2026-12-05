@@ -356,13 +356,17 @@
 }
 
 .app-topbar__switcher .org-switcher__select {
-  max-width: 11.5rem;
+  max-width: 10.5rem;
   text-overflow: ellipsis;
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1400px) {
   .app-topbar__switcher .org-switcher__label {
     display: inline;
+  }
+
+  .app-topbar__switcher .org-switcher__select {
+    max-width: 12.5rem;
   }
 }
 
@@ -377,6 +381,12 @@
 @media (min-width: 768px) {
   .app-topbar__search {
     display: flex;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-topbar__search {
+    min-width: 11.5rem;
   }
 }
 
@@ -450,11 +460,19 @@
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .user-menu-trigger__email {
+  display: none;
   font-size: 0.7rem;
   color: var(--color-text-muted);
+}
+
+@media (min-width: 1400px) {
+  .user-menu-trigger__email {
+    display: block;
+  }
 }
 
 .user-menu-dropdown__header {

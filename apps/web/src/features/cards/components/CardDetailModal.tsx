@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Calendar, MessageSquare, X } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { BoardRole, Label, List } from '@trello/types';
 import { Alert, AvatarGroup, Badge, Button, Dialog, Input, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
@@ -78,19 +78,66 @@ export function CardDetailModal({
   const [conflictDetected, setConflictDetected] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const activeDescription = activeCard.description ?? '';
+  const activeDueDate = activeCard.dueDate ? activeCard.dueDate.slice(0, 10) : '';
+  const activeAssigneeKey = activeCard.assigneeIds.join(',');
+
+  const prevServerRef = useRef({
+    id: activeCard.id,
+    title: activeCard.title,
+    description: activeDescription,
+    dueDate: activeDueDate,
+    assigneeKey: activeAssigneeKey,
+    listId: activeCard.listId,
+    position: activeCard.position,
+  });
+
   useEffect(() => {
-    setTitle(activeCard.title);
-    setDescription(activeCard.description ?? '');
-    setDueDate(activeCard.dueDate ? activeCard.dueDate.slice(0, 10) : '');
-    setAssigneeIds(activeCard.assigneeIds);
-    setTargetListId(activeCard.listId);
-    setTargetPosition(activeCard.position);
-    setFieldErrors({});
+    const prev = prevServerRef.current;
+    if (prev.id !== activeCard.id) {
+      setTitle(activeCard.title);
+      setDescription(activeDescription);
+      setDueDate(activeDueDate);
+      setAssigneeIds(activeCard.assigneeIds);
+      setTargetListId(activeCard.listId);
+      setTargetPosition(activeCard.position);
+      setFieldErrors({});
+    } else {
+      if (prev.title !== activeCard.title) {
+        setTitle(activeCard.title);
+      }
+      if (prev.description !== activeDescription) {
+        setDescription(activeDescription);
+      }
+      if (prev.dueDate !== activeDueDate) {
+        setDueDate(activeDueDate);
+      }
+      if (prev.assigneeKey !== activeAssigneeKey) {
+        setAssigneeIds(activeCard.assigneeIds);
+      }
+      if (prev.listId !== activeCard.listId) {
+        setTargetListId(activeCard.listId);
+      }
+      if (prev.position !== activeCard.position) {
+        setTargetPosition(activeCard.position);
+      }
+    }
+
+    prevServerRef.current = {
+      id: activeCard.id,
+      title: activeCard.title,
+      description: activeDescription,
+      dueDate: activeDueDate,
+      assigneeKey: activeAssigneeKey,
+      listId: activeCard.listId,
+      position: activeCard.position,
+    };
   }, [
     activeCard.id,
     activeCard.title,
-    activeCard.description,
-    activeCard.dueDate,
+    activeDescription,
+    activeDueDate,
+    activeAssigneeKey,
     activeCard.assigneeIds,
     activeCard.listId,
     activeCard.position,
