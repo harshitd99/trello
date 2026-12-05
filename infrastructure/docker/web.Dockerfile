@@ -22,9 +22,20 @@ ARG VITE_API_URL=/api/v1
 ARG VITE_SOCKET_URL
 RUN pnpm --filter @trello/web... build
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS production
-COPY infrastructure/docker/web.nginx.conf /etc/nginx/conf.d/default.conf
+FROM alpine:3.25 AS production
+RUN apk upgrade --no-cache \
+  && apk add --no-cache nginx \
+  && ln -sf /dev/stdout /var/log/nginx/access.log \
+  && ln -sf /dev/stderr /var/log/nginx/error.log \
+  && sed -i '/^user /d' /etc/nginx/nginx.conf \
+  && mkdir -p /etc/nginx/conf.d /usr/share/nginx/html \
+  && printf 'pid /tmp/nginx.pid;\n' > /etc/nginx/conf.d/pid.conf \
+  && chown -R nginx:nginx /var/lib/nginx /var/log/nginx /run/nginx
+COPY infrastructure/docker/web.nginx.conf /etc/nginx/http.d/default.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
+USER nginx
 EXPOSE 8080
+STOPSIGNAL SIGQUIT
 HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
   CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+CMD ["nginx", "-g", "daemon off;"]

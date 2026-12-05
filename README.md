@@ -1586,7 +1586,7 @@ The containerized stack uses four dedicated services:
 ## Docker Services
 
 * `nginx` (`nginx:1.27-alpine`): Public entry point on `:80` (TLS `:443` configured in Phase 19), proxying `/` to `web:8080` and `/api/` + `/socket.io/` to `api:4000`.
-* `web` (`infrastructure/docker/web.Dockerfile`): Multi-stage build compiling `@trello/web` with Vite (`VITE_API_URL` / `VITE_SOCKET_URL` build args) and serving static assets via `nginxinc/nginx-unprivileged:1.27-alpine` as a non-root user on port `8080`. Independently buildable and testable (`GET /healthz`).
+* `web` (`infrastructure/docker/web.Dockerfile`): Multi-stage build compiling `@trello/web` with Vite (`VITE_API_URL` / `VITE_SOCKET_URL` build args) and serving static assets via `alpine:3.25` (`nginx` package) as non-root user `nginx` on port `8080`. Independently buildable and testable (`GET /healthz`).
 * `api` (`infrastructure/docker/api.Dockerfile`): Multi-stage `node:22-alpine` build compiling workspace dependencies, pruning devDependencies via `pnpm --filter @trello/api deploy --prod --legacy --offline`, and running `node dist/server.js` as non-root user `node` with `HEALTHCHECK` on `/health/ready` and graceful `SIGTERM` handling.
 * `mongo` (`mongo:8`): Persistent database volume (`mongo_data` in dev, `mongo_prod_data` in prod).
 
@@ -2498,7 +2498,7 @@ The implementation tracker is the **source of truth for project progress**.
 
 ## Frontend
 
-* [x] Frontend Dockerfile (`infrastructure/docker/web.Dockerfile`, non-root `nginxinc/nginx-unprivileged`, Vite build-time args)
+* [x] Frontend Dockerfile (`infrastructure/docker/web.Dockerfile`, non-root `nginx` on `alpine:3.25`, Vite build-time args)
 * [x] Production build
 * [x] Static asset serving (`infrastructure/docker/web.nginx.conf`)
 
