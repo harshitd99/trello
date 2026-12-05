@@ -24,6 +24,13 @@ import type { MemberModuleOptions } from './modules/members/index.js';
 import type { NotificationModuleOptions } from './modules/notifications/index.js';
 import type { OrganizationModuleOptions } from './modules/organizations/index.js';
 import type { RealtimeGateway } from './realtime/index.js';
+import {
+  createAppMetrics,
+  createErrorTracker,
+  createMetricsMiddleware,
+  type AppMetrics,
+  type ErrorTracker,
+} from './observability/index.js';
 import { registerRoutes } from './routes/index.js';
 
 export interface CreateAppOptions {
@@ -44,6 +51,8 @@ export interface CreateAppOptions {
   notifications?: NotificationModuleOptions;
   authorizationService?: AuthorizationService;
   realtimeGateway?: RealtimeGateway;
+  metrics?: AppMetrics;
+  errorTracker?: ErrorTracker;
   trustProxy?: boolean | number | string;
 }
 
@@ -51,6 +60,8 @@ export interface AppRuntime {
   app: Express;
   authService: AuthService;
   authorizationService: AuthorizationService;
+  metrics: AppMetrics;
+  errorTracker: ErrorTracker;
 }
 
 /**
@@ -59,12 +70,22 @@ export interface AppRuntime {
 export function createAppWithRuntime(options: CreateAppOptions = {}): AppRuntime {
   const config = options.config ?? initializeConfig();
   const logger = options.logger ?? createLogger(config);
+  const metrics = options.metrics ?? createAppMetrics(config);
+  const errorTracker =
+    options.errorTracker ??
+    createErrorTracker({
+      logger,
+      metrics,
+      env: config.env,
+      webhookUrl: config.observability.errorTrackingWebhookUrl,
+    });
   const app = express();
 
   app.disable('x-powered-by');
   app.set('trust proxy', options.trustProxy ?? config.server.trustProxy);
 
   app.use(createRequestIdMiddleware());
+  app.use(createMetricsMiddleware(metrics));
   app.use(createRequestLoggerMiddleware(logger));
   app.use(
     helmet({
@@ -77,9 +98,24 @@ export function createAppWithRuntime(options: CreateAppOptions = {}): AppRuntime
     }),
   );
   app.use(createCorsMiddleware(config.cors));
-  app.use(express.json({ limit: '1mb' }));
+  const defaultJsonParser = express.json({ limit: '1mb' });
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/v1/telemetry')) {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
-  app.use(createRateLimitMiddleware(options.rateLimit));
+  app.use(
+    createRateLimitMiddleware({
+      windowMs: config.rateLimit.windowMs,
+      limit: config.rateLimit.max,
+      limiterName: 'api',
+      metrics,
+      ...options.rateLimit,
+    }),
+  );
 
   const runtime = registerRoutes(app, {
     config,
@@ -98,15 +134,19 @@ export function createAppWithRuntime(options: CreateAppOptions = {}): AppRuntime
     notifications: options.notifications,
     authorizationService: options.authorizationService,
     realtimeGateway: options.realtimeGateway,
+    metrics,
+    errorTracker,
   });
 
   app.use(notFoundMiddleware);
-  app.use(createErrorHandlerMiddleware(logger));
+  app.use(createErrorHandlerMiddleware(logger, errorTracker));
 
   return {
     app,
     authService: runtime.authService,
     authorizationService: runtime.authorizationService,
+    metrics,
+    errorTracker,
   };
 }
 

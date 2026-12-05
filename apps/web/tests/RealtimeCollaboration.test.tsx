@@ -251,4 +251,59 @@ describe('Frontend SocketProvider, presence bar, query invalidation, and cleanup
     expect(fake.getListenerCount('list:created')).toBe(0);
     expect(fake.getListenerCount('notification:created')).toBe(0);
   });
+
+  it('refreshes expired JWT token on auth connect_error and reconnects cleanly', async () => {
+    const freshToken = 'fresh-jwt-access-token-after-expiry';
+    const refreshSpy = vi.spyOn(authApi, 'refreshRequest').mockImplementation(async () => {
+      tokenStore.setAccessToken(mockAuthSession.accessToken);
+      return { accessToken: mockAuthSession.accessToken, expiresIn: '15m' };
+    });
+    vi.spyOn(authApi, 'getMeRequest').mockResolvedValue({ user: mockUser });
+
+    const { socket, fake } = createFakeSocket();
+    const queryClient = createQueryClient();
+
+    // Prevent fake.connect from auto-succeeding on second call before we verify auth update,
+    // or let it succeed and verify connect count + updated token.
+    const apiClientModule = await import('../src/services/apiClient');
+    const refreshSessionSpy = vi
+      .spyOn(apiClientModule, 'refreshSessionToken')
+      .mockImplementation(async () => {
+        tokenStore.setAccessToken(freshToken);
+        return { accessToken: freshToken, expiresIn: '15m' };
+      });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <SocketProvider socketClient={socket} autoConnect>
+            <BoardRoomView
+              boardId="65f1a2b3c4d5e6f7a8b9b401"
+              organizationId="65f1a2b3c4d5e6f7a8b9c401"
+            />
+          </SocketProvider>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(fake.connect).toHaveBeenCalledTimes(1);
+    });
+    expect(refreshSpy).toHaveBeenCalledTimes(1);
+
+    // Simulate expired token rejection during reconnect
+    fake.connected = false;
+    act(() => {
+      const authError = Object.assign(new Error('Invalid authentication token'), {
+        data: { statusCode: 401, code: 'UNAUTHORIZED' },
+      });
+      fake.trigger('connect_error', authError);
+    });
+
+    await waitFor(() => {
+      expect(refreshSessionSpy).toHaveBeenCalledTimes(1);
+      expect(fake.connect).toHaveBeenCalledTimes(2);
+    });
+    expect(fake.auth).toEqual({ token: freshToken });
+  });
 });

@@ -8,7 +8,7 @@ interface ErrorBoundaryState {
 export declare class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
     state: ErrorBoundaryState;
     static getDerivedStateFromError(): ErrorBoundaryState;
-    componentDidCatch(_error: Error, _info: ErrorInfo): void;
+    componentDidCatch(error: Error, info: ErrorInfo): void;
     private handleReset;
     render(): ReactNode;
 }

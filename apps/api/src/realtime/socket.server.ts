@@ -21,8 +21,10 @@ import {
 import { PERMISSIONS, type AuthorizationService } from '../authorization/index.js';
 import { initializeConfig, type AppConfig } from '../config/index.js';
 import { createSilentLogger } from '../config/logger.js';
+import { resolveRequestId } from '../middleware/request-id.js';
 import type { AuthService } from '../modules/auth/auth.service.js';
 import { extractBearerToken } from '../modules/auth/auth.middleware.js';
+import type { AppMetrics, ErrorTracker } from '../observability/index.js';
 import { AppError } from '../utils/errors.js';
 import { BoardPresenceRegistry } from './presence.store.js';
 import type { RealtimeDispatchPacket, RealtimeGateway } from './realtime.gateway.js';
@@ -30,6 +32,7 @@ import type { RealtimeDispatchPacket, RealtimeGateway } from './realtime.gateway
 export interface SocketData {
   user: User;
   boardOrgs: Map<string, string>;
+  requestId: string;
 }
 
 export type TypedSocketServer = Server<
@@ -46,6 +49,11 @@ export type TypedSocket = Socket<
   SocketData
 >;
 
+export interface SocketEventRateLimitOptions {
+  windowMs?: number;
+  maxEvents?: number;
+}
+
 export interface CreateRealtimeServerOptions {
   server: HttpServer;
   config?: AppConfig;
@@ -53,6 +61,34 @@ export interface CreateRealtimeServerOptions {
   authService: AuthService;
   authorizationService: AuthorizationService;
   realtimeGateway?: RealtimeGateway;
+  metrics?: AppMetrics;
+  errorTracker?: ErrorTracker;
+  eventRateLimit?: SocketEventRateLimitOptions;
+}
+
+const DEFAULT_SOCKET_EVENT_WINDOW_MS = 10_000;
+const DEFAULT_SOCKET_MAX_EVENTS = 60;
+const SOCKET_MAX_HTTP_BUFFER_SIZE = 64 * 1024;
+
+function createSocketEventLimiter(windowMs: number, maxEvents: number): () => boolean {
+  let windowStart = Date.now();
+  let count = 0;
+
+  return () => {
+    const now = Date.now();
+    if (now - windowStart >= windowMs) {
+      windowStart = now;
+      count = 1;
+      return true;
+    }
+
+    if (count >= maxEvents) {
+      return false;
+    }
+
+    count += 1;
+    return true;
+  };
 }
 
 export interface RealtimeServerHandle {
@@ -123,7 +159,9 @@ function ackFailure<T>(
 export function createRealtimeServer(options: CreateRealtimeServerOptions): RealtimeServerHandle {
   const config = options.config ?? initializeConfig();
   const logger = options.logger ?? createSilentLogger();
-  const { authService, authorizationService, realtimeGateway } = options;
+  const { authService, authorizationService, realtimeGateway, metrics, errorTracker } = options;
+  const eventWindowMs = options.eventRateLimit?.windowMs ?? DEFAULT_SOCKET_EVENT_WINDOW_MS;
+  const maxEventsPerWindow = options.eventRateLimit?.maxEvents ?? DEFAULT_SOCKET_MAX_EVENTS;
   const presenceRegistry = new BoardPresenceRegistry();
 
   const io: TypedSocketServer = new Server(options.server, {
@@ -131,12 +169,19 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
       origin: [...config.cors.origins],
       credentials: config.cors.credentials,
     },
+    maxHttpBufferSize: SOCKET_MAX_HTTP_BUFFER_SIZE,
+    pingTimeout: 20_000,
+    pingInterval: 25_000,
   });
 
   io.use(async (socket, next) => {
+    const requestId = resolveRequestId(socket.request);
     const token = extractSocketToken(socket);
     if (!token) {
-      logger.warn({ socketId: socket.id }, 'Socket authentication rejected: missing token');
+      logger.warn(
+        { socketId: socket.id, requestId },
+        'Socket authentication rejected: missing token',
+      );
       const err = new Error('Authentication required') as Error & { data?: unknown };
       err.data = { statusCode: 401, code: 'UNAUTHORIZED', message: 'Authentication required' };
       next(err);
@@ -147,13 +192,17 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
       const user = await authService.verifyAccessToken(token);
       socket.data.user = user;
       socket.data.boardOrgs = new Map();
+      socket.data.requestId = requestId;
       next();
     } catch (error) {
       const apiError =
         error instanceof AppError
           ? toSocketApiError(error)
           : { statusCode: 401, code: 'UNAUTHORIZED', message: 'Invalid authentication token' };
-      logger.warn({ socketId: socket.id, code: apiError.code }, 'Socket authentication rejected');
+      logger.warn(
+        { socketId: socket.id, requestId, code: apiError.code },
+        'Socket authentication rejected',
+      );
       const err = new Error(apiError.message) as Error & { data?: unknown };
       err.data = apiError;
       next(err);
@@ -171,13 +220,45 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
 
   io.on('connection', (socket) => {
     const user = socket.data.user;
+    const requestId = socket.data.requestId;
+    const allowSocketEvent = createSocketEventLimiter(eventWindowMs, maxEventsPerWindow);
     void socket.join(userRoom(user.id));
+    metrics?.incrementSocketConnections();
 
-    logger.debug({ socketId: socket.id, userId: user.id }, 'Socket connected');
+    logger.debug({ socketId: socket.id, userId: user.id, requestId }, 'Socket connected');
+
+    const enforceRateLimit = <T>(
+      eventName: string,
+      ack?: (response: SocketAck<T>) => void,
+    ): boolean => {
+      if (allowSocketEvent()) {
+        return true;
+      }
+      metrics?.recordRateLimitHit('socket');
+      metrics?.recordSocketEvent(eventName, 'rate_limited');
+      logger.warn(
+        { socketId: socket.id, userId: user.id, requestId, event: eventName },
+        'Socket event rate limit exceeded',
+      );
+      ackFailure(
+        socket,
+        {
+          code: 'RATE_LIMIT_EXCEEDED',
+          message: 'Too many realtime requests, please slow down',
+        },
+        ack,
+      );
+      return false;
+    };
 
     socket.on('board:join', async (payload, ack) => {
+      if (!enforceRateLimit('board:join', ack)) {
+        return;
+      }
+
       const parsed = joinBoardSocketPayloadSchema.safeParse(payload);
       if (!parsed.success) {
+        metrics?.recordSocketEvent('board:join', 'error');
         ackFailure(
           socket,
           {
@@ -215,11 +296,24 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
           user: presence.joinedUser,
         });
 
+        metrics?.recordSocketEvent('board:join', 'ok');
         ack?.({ ok: true, data: { boardId } });
       } catch (error) {
         const apiError = toSocketApiError(error);
+        metrics?.recordSocketEvent('board:join', 'error');
+        if (!(error instanceof AppError) || !error.isOperational) {
+          errorTracker?.captureException(error, {
+            source: 'socket',
+            requestId,
+            userId: user.id,
+            route: 'socket:board:join',
+            code: apiError.code,
+            statusCode: 500,
+            isOperational: false,
+          });
+        }
         logger.warn(
-          { socketId: socket.id, userId: user.id, boardId, code: apiError.code },
+          { socketId: socket.id, userId: user.id, boardId, requestId, code: apiError.code },
           'Socket board:join authorization failed',
         );
         ackFailure(socket, apiError, ack);
@@ -229,6 +323,7 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
     socket.on('board:leave', (payload) => {
       const parsed = joinBoardSocketPayloadSchema.safeParse(payload);
       if (!parsed.success) {
+        metrics?.recordSocketEvent('board:leave', 'error');
         return;
       }
 
@@ -239,11 +334,17 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
       if (removedUserId) {
         emitBoardPresenceLeft(boardId, [removedUserId]);
       }
+      metrics?.recordSocketEvent('board:leave', 'ok');
     });
 
     socket.on('organization:join', async (payload, ack) => {
+      if (!enforceRateLimit('organization:join', ack)) {
+        return;
+      }
+
       const parsed = joinOrganizationSocketPayloadSchema.safeParse(payload);
       if (!parsed.success) {
+        metrics?.recordSocketEvent('organization:join', 'error');
         ackFailure(
           socket,
           {
@@ -269,11 +370,24 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
         });
 
         await socket.join(organizationRoom(organizationId));
+        metrics?.recordSocketEvent('organization:join', 'ok');
         ack?.({ ok: true, data: { organizationId } });
       } catch (error) {
         const apiError = toSocketApiError(error);
+        metrics?.recordSocketEvent('organization:join', 'error');
+        if (!(error instanceof AppError) || !error.isOperational) {
+          errorTracker?.captureException(error, {
+            source: 'socket',
+            requestId,
+            userId: user.id,
+            route: 'socket:organization:join',
+            code: apiError.code,
+            statusCode: 500,
+            isOperational: false,
+          });
+        }
         logger.warn(
-          { socketId: socket.id, userId: user.id, organizationId, code: apiError.code },
+          { socketId: socket.id, userId: user.id, organizationId, requestId, code: apiError.code },
           'Socket organization:join authorization failed',
         );
         ackFailure(socket, apiError, ack);
@@ -283,20 +397,28 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
     socket.on('organization:leave', (payload) => {
       const parsed = joinOrganizationSocketPayloadSchema.safeParse(payload);
       if (!parsed.success) {
+        metrics?.recordSocketEvent('organization:leave', 'error');
         return;
       }
 
       void socket.leave(organizationRoom(parsed.data.organizationId));
+      metrics?.recordSocketEvent('organization:leave', 'ok');
     });
 
     socket.on('presence:update', (payload) => {
+      if (!enforceRateLimit('presence:update')) {
+        return;
+      }
+
       const parsed = presenceUpdateSocketPayloadSchema.safeParse(payload);
       if (!parsed.success) {
+        metrics?.recordSocketEvent('presence:update', 'error');
         return;
       }
 
       const { boardId, status } = parsed.data;
       if (!socket.rooms.has(boardRoom(boardId))) {
+        metrics?.recordSocketEvent('presence:update', 'error');
         socket.emit('socket:error', {
           code: 'FORBIDDEN',
           message: 'Join the board room before updating presence',
@@ -311,6 +433,7 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
           user: updatedUser,
         });
       }
+      metrics?.recordSocketEvent('presence:update', 'ok');
     });
 
     socket.on('disconnecting', () => {
@@ -319,6 +442,10 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
         emitBoardPresenceLeft(boardId, [user.id]);
       }
       socket.data.boardOrgs.clear();
+    });
+
+    socket.on('disconnect', () => {
+      metrics?.decrementSocketConnections();
     });
   });
 
@@ -332,6 +459,16 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
       if (removedUserId) {
         emitBoardPresenceLeft(boardId, [removedUserId]);
       }
+    }
+  };
+
+  const evictBoardRoom = async (boardId: string) => {
+    const roomName = boardRoom(boardId);
+    const sockets = await io.in(roomName).fetchSockets();
+    for (const remoteSocket of sockets) {
+      remoteSocket.leave(roomName);
+      remoteSocket.data.boardOrgs.delete(boardId);
+      presenceRegistry.leaveBoard(boardId, remoteSocket.id, remoteSocket.data.user.id);
     }
   };
 
@@ -409,6 +546,7 @@ export function createRealtimeServer(options: CreateRealtimeServerOptions): Real
         break;
       case 'board:deleted':
         io.to([bRoom, organizationRoom(packet.organizationId)]).emit('board:deleted', meta);
+        void evictBoardRoom(packet.boardId);
         break;
       case 'board:member_added':
         io.to([bRoom, userRoom(detail.member.userId)]).emit('board:member_added', {

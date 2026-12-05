@@ -31,6 +31,8 @@ export interface ConnectDatabaseOptions {
   client?: DatabaseClient;
   serverSelectionTimeoutMS?: number;
   connectTimeoutMS?: number;
+  socketTimeoutMS?: number;
+  maxPoolSize?: number;
 }
 
 export interface DisconnectDatabaseOptions {
@@ -40,6 +42,8 @@ export interface DisconnectDatabaseOptions {
 
 const DEFAULT_SERVER_SELECTION_TIMEOUT_MS = 5000;
 const DEFAULT_CONNECT_TIMEOUT_MS = 10000;
+const DEFAULT_SOCKET_TIMEOUT_MS = 45000;
+const DEFAULT_MAX_POOL_SIZE = 10;
 const MONGO_CREDENTIALS_REGEX = /(mongodb(?:\+srv)?:\/\/)([^@\s/]+@)/gi;
 
 const registeredConnections = new WeakSet<DatabaseConnectionLike>();
@@ -115,6 +119,8 @@ export async function connectDatabase(options: ConnectDatabaseOptions): Promise<
       serverSelectionTimeoutMS:
         options.serverSelectionTimeoutMS ?? DEFAULT_SERVER_SELECTION_TIMEOUT_MS,
       connectTimeoutMS: options.connectTimeoutMS ?? DEFAULT_CONNECT_TIMEOUT_MS,
+      socketTimeoutMS: options.socketTimeoutMS ?? DEFAULT_SOCKET_TIMEOUT_MS,
+      maxPoolSize: options.maxPoolSize ?? DEFAULT_MAX_POOL_SIZE,
     });
   } catch (error) {
     const safeError = toSafeError(error);

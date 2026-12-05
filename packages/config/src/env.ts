@@ -1,5 +1,6 @@
 import { isIP } from 'node:net';
 import { z } from 'zod';
+import { validateWebhookUrl } from './webhook-url.js';
 
 export const NODE_ENVS = ['development', 'test', 'production'] as const;
 export type NodeEnv = (typeof NODE_ENVS)[number];
@@ -203,6 +204,40 @@ export const envSchema = z
     MONGO_AUTH_SOURCE: z.string().trim().min(1).default('admin'),
     MONGO_ROOT_USERNAME: z.string().trim().optional(),
     MONGO_ROOT_PASSWORD: z.string().optional(),
+    MONGO_MAX_POOL_SIZE: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1).max(100).default(10),
+    ),
+    HTTP_RATE_LIMIT_WINDOW_MS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1000).max(3_600_000).optional(),
+    ),
+    HTTP_RATE_LIMIT_MAX: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1).max(10_000).optional(),
+    ),
+    RATE_LIMIT_WINDOW_MS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1000).max(3_600_000).optional(),
+    ),
+    RATE_LIMIT_MAX: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1).max(10_000).optional(),
+    ),
+    AUTH_RATE_LIMIT_WINDOW_MS: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1000).max(3_600_000).default(900_000),
+    ),
+    AUTH_RATE_LIMIT_MAX: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1).max(1000).default(20),
+    ),
+    METRICS_ENABLED: z.preprocess(emptyToUndefined, z.enum(['true', 'false']).default('true')),
+    METRICS_TOKEN: z.preprocess(
+      emptyToUndefined,
+      z.string().trim().min(16, 'METRICS_TOKEN must be at least 16 characters long').optional(),
+    ),
+    ERROR_TRACKING_WEBHOOK_URL: z.preprocess(emptyToUndefined, z.string().trim().optional()),
     JWT_ACCESS_SECRET: z.string().min(16, 'JWT_ACCESS_SECRET must be at least 16 characters long'),
     JWT_ACCESS_EXPIRES_IN: z
       .string()
@@ -304,6 +339,19 @@ export const envSchema = z
         path: ['TRUST_PROXY'],
         message: trustProxyResult.message,
       });
+    }
+
+    if (data.ERROR_TRACKING_WEBHOOK_URL) {
+      const webhookResult = validateWebhookUrl(data.ERROR_TRACKING_WEBHOOK_URL, {
+        requireHttps: data.NODE_ENV === 'production',
+      });
+      if (!webhookResult.valid) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ERROR_TRACKING_WEBHOOK_URL'],
+          message: webhookResult.message,
+        });
+      }
     }
 
     if (data.JWT_ACCESS_SECRET === data.JWT_REFRESH_SECRET) {
@@ -432,11 +480,20 @@ export const envSchema = z
         ? 1
         : false;
 
+    const resolvedHttpRateLimitWindowMs =
+      data.HTTP_RATE_LIMIT_WINDOW_MS ?? data.RATE_LIMIT_WINDOW_MS ?? 60_000;
+    const resolvedHttpRateLimitMax = data.HTTP_RATE_LIMIT_MAX ?? data.RATE_LIMIT_MAX ?? 100;
+
     return {
       ...data,
       MONGODB_URI: resolvedMongoUri,
       TRUST_PROXY: trustProxy,
       ENABLE_HSTS: data.ENABLE_HSTS === 'true',
+      METRICS_ENABLED: data.METRICS_ENABLED === 'true',
+      RATE_LIMIT_WINDOW_MS: resolvedHttpRateLimitWindowMs,
+      RATE_LIMIT_MAX: resolvedHttpRateLimitMax,
+      HTTP_RATE_LIMIT_WINDOW_MS: resolvedHttpRateLimitWindowMs,
+      HTTP_RATE_LIMIT_MAX: resolvedHttpRateLimitMax,
       CORS_ORIGIN: normalizedOrigins.join(','),
     };
   });

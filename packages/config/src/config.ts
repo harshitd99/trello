@@ -17,6 +17,20 @@ export interface ServerConfig {
 
 export interface DatabaseConfig {
   readonly uri: string;
+  readonly maxPoolSize: number;
+}
+
+export interface RateLimitConfig {
+  readonly windowMs: number;
+  readonly max: number;
+  readonly authWindowMs: number;
+  readonly authMax: number;
+}
+
+export interface ObservabilityConfig {
+  readonly metricsEnabled: boolean;
+  readonly metricsToken?: string;
+  readonly errorTrackingWebhookUrl?: string;
 }
 
 export interface JwtConfig {
@@ -52,6 +66,8 @@ export interface AppConfig {
   readonly auth: AuthConfig;
   readonly cors: CorsConfig;
   readonly logging: LoggingConfig;
+  readonly rateLimit: RateLimitConfig;
+  readonly observability: ObservabilityConfig;
 }
 
 export function buildConfig(env: EnvConfig): AppConfig {
@@ -70,6 +86,7 @@ export function buildConfig(env: EnvConfig): AppConfig {
     }),
     database: Object.freeze({
       uri: env.MONGODB_URI,
+      maxPoolSize: env.MONGO_MAX_POOL_SIZE,
     }),
     jwt: Object.freeze({
       accessSecret: env.JWT_ACCESS_SECRET,
@@ -88,6 +105,19 @@ export function buildConfig(env: EnvConfig): AppConfig {
     }),
     logging: Object.freeze({
       level: env.LOG_LEVEL,
+    }),
+    rateLimit: Object.freeze({
+      windowMs: env.RATE_LIMIT_WINDOW_MS,
+      max: env.RATE_LIMIT_MAX,
+      authWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
+      authMax: env.AUTH_RATE_LIMIT_MAX,
+    }),
+    observability: Object.freeze({
+      metricsEnabled: env.METRICS_ENABLED,
+      ...(env.METRICS_TOKEN ? { metricsToken: env.METRICS_TOKEN } : {}),
+      ...(env.ERROR_TRACKING_WEBHOOK_URL
+        ? { errorTrackingWebhookUrl: env.ERROR_TRACKING_WEBHOOK_URL }
+        : {}),
     }),
   });
 }

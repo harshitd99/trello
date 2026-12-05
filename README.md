@@ -1289,6 +1289,10 @@ Authentication and security environment rules enforced by `@trello/config`:
 * `BCRYPT_SALT_ROUNDS` configures bcrypt hashing cost (range `4–15`, default `12`, minimum `10` in production).
 * `TRUST_PROXY` configures Express `trust proxy` (`false` by default in development/test, `1` by default in production; accepts `false`, hop counts `0–10`, or trusted IP/CIDR/preset lists; wildcard `true` is rejected).
 * `ENABLE_HSTS` (default `false`) keeps `Strict-Transport-Security` disabled on plain HTTP Express responses. Keep `false` when Nginx terminates HTTPS (Phase 19) and set `true` only if TLS terminates at an external load balancer in front of HTTP Nginx.
+* `MONGO_MAX_POOL_SIZE` (default `10`, range `1–100`) configures the Mongoose connection pool size alongside explicit socket timeouts (`45s`).
+* `HTTP_RATE_LIMIT_WINDOW_MS` / `HTTP_RATE_LIMIT_MAX` and `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` (defaults `60000` / `100`) plus `AUTH_RATE_LIMIT_WINDOW_MS` / `AUTH_RATE_LIMIT_MAX` (defaults `900000` / `20`) allow tuning Express rate limiters without code changes. When both `HTTP_RATE_LIMIT_*` and `RATE_LIMIT_*` are set, `HTTP_RATE_LIMIT_*` takes precedence.
+* `METRICS_ENABLED` (default `true`) exposes Prometheus-compatible metrics on internal `GET /metrics` (`proxy_internal` / localhost only; never routed publicly by Nginx). Setting `METRICS_TOKEN` (minimum 16 chars) also mounts `GET /api/v1/metrics` behind timing-safe Bearer token auth.
+* `ERROR_TRACKING_WEBHOOK_URL` (optional URL; `https://` required in `production`) forwards sanitized, fingerprinted error telemetry events (`StructuredErrorTracker`) without blocking API responses. Protected against SSRF: rejects embedded credentials, localhost/`.local`/`.internal`/metadata hostnames, loopback/private/link-local/reserved IPv4 & IPv6 ranges, DNS-rebinding TOCTOU via IP pinning, and HTTP redirects (`redirect: 'error'`).
 
 Local development loads the root `.env` file via Node's native `--env-file-if-exists=../../.env` flag in `@trello/api`'s `dev` script (`tsx watch --env-file-if-exists=../../.env src/server.ts`). Development Compose injects `.env`, whereas production Compose (`docker-compose.prod.yml`) requires explicit production environment variables (see `.env.production.example`) and a non-localhost `CORS_ORIGIN`.
 
@@ -1822,6 +1826,8 @@ The implementation tracker is the **source of truth for project progress**.
 | Docker                  | 🔵 Phase 18 verified (multi-stage builds, non-root execution, `bcrypt` in-image runtime, Compose stack, and DB restart persistence verified) |
 | Nginx                   | 🔵 Phase 19 verified (HTTP dev & TLS HTTPS prod configs, `nginx -t`, `Secure` cookies, HSTS, two-user WSS, & proxy trust verified) |
 | CI/CD                   | 🟢 Phase 20 implemented (CI quality/MongoDB/Docker/Nginx workflows, GHCR publishing, staging deploy, & backup docs) |
+| Production Readiness    | 🔵 Phase 21 verified (JWT socket refresh reconnect, socket event rate limits, `board:deleted` eviction, DB pool/index hardening, & realtime cache patching) |
+| Observability (Initial) | 🔵 Phase 22 Initial verified (Pino structured logging, Nginx-to-API `X-Request-Id`, `prom-client` `/metrics`, & API/client `StructuredErrorTracker`) |
 | Production Deployment   | 🟡 Readiness & runbooks documented; live staging/production host provisioning external to repo |
 
 ---
@@ -2557,39 +2563,41 @@ The implementation tracker is the **source of truth for project progress**.
 
 # Phase 21 — Production Readiness
 
+> **Status:** Phase 21 is **Implemented and Verified (`🔵`)** across codebase hardening, automated tests, and container/Nginx config checks. Live staging/production host provisioning remains gated by the Production Launch Checklist below.
+
 ## Security
 
-* [ ] Secure JWT configuration
-* [ ] Password hashing
-* [ ] Input validation
-* [ ] Authorization enforcement
-* [ ] Rate limiting
-* [ ] CORS restrictions
-* [ ] Helmet
-* [ ] Secure cookies where applicable
-* [ ] Secret management
-* [ ] Production error handling
-* [ ] IDOR protection
-* [ ] Socket authorization
+* [x] Secure JWT configuration (`@trello/config` distinct >=32-char prod secrets, `HS256`, `iss`/`aud`)
+* [x] Password hashing (`BcryptPasswordService`, prod `BCRYPT_SALT_ROUNDS >= 10`, timing-safe dummy verify, Alpine native `bcrypt`)
+* [x] Input validation (`@trello/validation` Zod schemas across HTTP & Socket.IO payloads)
+* [x] Authorization enforcement (Phase 5 `AuthorizationService`, resource policies, and middleware)
+* [x] Rate limiting (`express-rate-limit` env-configurable API/auth/telemetry limiters, `TRUST_PROXY`, & per-socket event sliding-window limiters)
+* [x] CORS restrictions (explicit origin validation, no wildcard/prod `localhost`)
+* [x] Helmet (`helmet` + Nginx `Permissions-Policy`, `nosniff`, `SAMEORIGIN`, HTTPS-only HSTS)
+* [x] Secure cookies where applicable (`httpOnly`, `sameSite: 'lax'`, `secure: config.isProduction`)
+* [x] Secret management (`.gitignore`, non-placeholder prod validation, Pino/URI redaction)
+* [x] Production error handling (`normalizeError`, sanitized `ApiErrorResponse`, `ErrorBoundary`)
+* [x] IDOR protection (cross-org/cross-board policy & integration test coverage)
+* [x] Socket authorization (JWT handshake auth, room authz, member-removal & `board:deleted` room eviction)
 
 ## Reliability
 
-* [ ] Graceful shutdown
-* [ ] Database connection handling
-* [ ] Health checks
-* [ ] Error logging
-* [ ] Request logging
-* [ ] Realtime reconnection
-* [ ] Failure handling
+* [x] Graceful shutdown (`SIGTERM`/`SIGINT`/fatal handlers, 10s HTTP drain, Socket.IO & DB close)
+* [x] Database connection handling (`connectDatabase` pool/socket timeouts, lifecycle logging, credential redaction)
+* [x] Health checks (`/health`, `/health/ready`, `/api/v1/health`, `/api/v1/health/ready`, `/healthz`, `/nginx-health`)
+* [x] Error logging (Pino + `StructuredErrorTracker` fingerprinted exception logging)
+* [x] Request logging (`pino-http` with sanitized headers/query URLs & `X-Request-Id`)
+* [x] Realtime reconnection (`SocketProvider` refreshes expired JWT via `refreshSessionToken()` on auth `connect_error` and re-joins rooms)
+* [x] Failure handling (standalone MongoDB compensating writes, non-fatal domain-event warnings, optimistic UI rollbacks)
 
 ## Performance
 
-* [ ] Database indexes
-* [ ] Pagination
-* [ ] Query optimization
-* [ ] API optimization
-* [ ] Frontend caching
-* [ ] Realtime event optimization
+* [x] Database indexes (compound, unique, and TTL indexes across all 10 Mongoose models)
+* [x] Pagination (`buildPaginationMeta` across all paginated list endpoints)
+* [x] Query optimization (`.lean()` projections and parallel `find` + `countDocuments`)
+* [x] API optimization (Nginx gzip compression, Express payload bounds, normalized route labels)
+* [x] Frontend caching (TanStack Query `staleTime: 60_000`, `immutable` `/assets/` + `no-cache` `index.html`)
+* [x] Realtime event optimization (`SocketProvider` direct `setQueryData` cache patching & self-echo invalidation skip)
 
 ---
 
@@ -2597,11 +2605,11 @@ The implementation tracker is the **source of truth for project progress**.
 
 Initial:
 
-* [ ] Structured logging
-* [ ] Request IDs
-* [ ] Error tracking
-* [ ] Health endpoint
-* [ ] Application metrics
+* [x] Structured logging (`createLogger` Pino JSON + `REDACTED_LOG_PATHS`)
+* [x] Request IDs (`createRequestIdMiddleware` + Nginx `$effective_request_id` + Socket.IO `requestId` correlation)
+* [x] Error tracking (`StructuredErrorTracker`, fingerprinted error logs, optional webhook sink, & `POST /api/v1/telemetry/errors` wired to `ErrorBoundary` and global listeners)
+* [x] Health endpoint (`/health`, `/health/ready` updating `trello_db_ready` gauge)
+* [x] Application metrics (`prom-client` `AppMetrics` exposing HTTP throughput/latency, active Socket.IO connections/events, DB readiness, rate limits, & error counters on internal `/metrics` and optional Bearer-protected `/api/v1/metrics`)
 
 Future:
 
@@ -2699,6 +2707,11 @@ A feature should be considered **Verified** after it has been tested successfull
 | 2026-12-04 | Verification | Verified Sprint D full workspace suites with live MongoDB 8 and interactive live browser UX checks (card drag-and-drop persistence, `Escape` closing, and live toast notifications) | 🔵 |
 | 2026-12-05 | Phase 18–20  | Sprint E: unified `@trello/config` DB/`TRUST_PROXY`/`ENABLE_HSTS` validation, pruned non-root `api.Dockerfile` & standalone `web.Dockerfile`, separated dev/prod Compose with internal networks, added HTTP & TLS `nginx.prod.conf`, pinned GHCR/CI/staging workflows, & documented backup/rollback | 🟢 |
 | 2026-12-05 | Verification | Verified live Docker builds, in-image `bcrypt`, dev/prod Compose stacks, HTTPS `Secure` cookies, HSTS, two-user WSS collaboration, proxy trust anti-spoofing, and DB restart persistence | 🔵 |
+| 2026-12-05 | Phase 21–22  | Sprint F: added `prom-client` `/metrics` + Bearer-protected `/api/v1/metrics`, `StructuredErrorTracker` + `/api/v1/telemetry/errors` + frontend `ErrorBoundary`/global error reporting, `SocketProvider` expired-JWT refresh reconnect + direct cache patching, per-socket event rate limiting & `board:deleted` room eviction, configurable DB pool/rate limits, & Nginx `X-Request-Id` + `Permissions-Policy` | 🟢 |
+| 2026-12-05 | Verification | Verified Phase 21 & Phase 22 Initial across workspace `build`, `typecheck`, `lint`, unit/integration/observability/RTL suites, `docker compose config`, and `nginx -t` | 🔵 |
+| 2026-12-05 | Sprint G (G1)| Verified all 8 `*.mongo.integration.test.ts` suites + `card.model.test.ts` live block (`152/152` API tests, `0` skipped) against `mongo:8` (`8.3.17` standalone) and added `ActivityModel`/`NotificationModel` cleanup to 5 Mongo integration suites | 🔵 |
+| 2026-12-05 | Sprint G (G3 Pre-G2) | Hardened `ERROR_TRACKING_WEBHOOK_URL` against SSRF/DNS rebinding/redirects, capped `POST /api/v1/telemetry/errors` at `16kb` with client & server secret scrubbing, wired `MONGO_MAX_POOL_SIZE`/rate-limit/observability env vars into `docker-compose.prod.yml`, and added `HTTP_RATE_LIMIT_*` compatibility | 🟢 |
+| 2026-12-05 | Verification | Sprint G (G2): Verified `docker-compose.prod.yml` multi-container build/startup/healthchecks, non-root `api` (`uid=1000`) & `web` (`uid=101`), HTTP->HTTPS redirect, Nginx security headers/`$effective_request_id`/`2m` body cap, full Auth/Org/Board/List/Card/Socket.IO-over-WSS workflows, MongoDB volume persistence across API & Mongo recreations, outage recovery (`503`->`200`), graceful `SIGTERM` exit `0`, `/metrics` network isolation & `METRICS_ENABLED=false`, `HTTP_RATE_LIMIT_*` precedence, & full `RUN_LIVE_MONGO_TESTS=1` suite (`234/234` passed) using local self-signed SAN TLS certificates (staging CA/DNS provisioning pending G4) | 🔵 |
 
 Update this table whenever a major architectural or implementation milestone is completed.
 
@@ -2756,8 +2769,11 @@ Current Focus
 ├── Phase 17 — Automated Testing & CI
 │   └── Verified (unit, policy, Supertest, Socket.IO, RTL, & live `mongo:8` CI workflow verified)
 │
-└── Sprint E: Phases 18–20 (Docker, Nginx & Production Deployment)
-    └── Docker, Nginx/TLS, CI/CD, GHCR publishing, staging workflow, & backup runbooks implemented and locally verified; live GitHub Actions / remote staging host execution pending external infrastructure
+└── Sprint G: Staging, Production Verification & Launch Readiness
+    ├── G1: Live MongoDB 8 integration verification (8/8 Mongo integration suites + full workspace checks passed)
+    ├── G3 Pre-G2: Webhook SSRF/DNS-rebinding protection, 16KB telemetry limit + secret scrubbing, HTTP_RATE_LIMIT_* precedence, & prod Compose env wiring verified
+    ├── G2: Production Docker Compose smoke test (container build/health, HTTPS/WSS E2E, Mongo persistence, outage recovery, SIGTERM shutdown, & `RUN_LIVE_MONGO_TESTS=1` `234/234` passed; local self-signed SAN TLS used pending G4 CA/DNS)
+    └── G3 (audit), G4, G5: Full security audit, staging infra & DNS/CA TLS provisioning, and launch acceptance checks pending
 ```
 
 ## Known Limitations & Operational Assumptions

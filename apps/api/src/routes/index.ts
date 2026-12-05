@@ -50,7 +50,9 @@ import {
 import { createDomainEventHandler } from './domain-events.js';
 import type { RealtimeGateway } from '../realtime/index.js';
 import type { AuthService } from '../modules/auth/auth.service.js';
+import { createMetricsRouter, type AppMetrics, type ErrorTracker } from '../observability/index.js';
 import { createHealthRouter } from './health.routes.js';
+import { createTelemetryRouter } from './telemetry.routes.js';
 
 export {
   createHealthRouter,
@@ -76,6 +78,8 @@ export interface RegisterRoutesOptions {
   notifications?: NotificationModuleOptions;
   authorizationService?: AuthorizationService;
   realtimeGateway?: RealtimeGateway;
+  metrics?: AppMetrics;
+  errorTracker?: ErrorTracker;
 }
 
 export interface RegisteredRoutesRuntime {
@@ -93,11 +97,18 @@ export function registerRoutes(
   const config = options.config ?? initializeConfig();
   const healthRouter = createHealthRouter({
     checkDatabaseReadiness: options.checkDatabaseReadiness,
+    metrics: options.metrics,
   });
   const authModule = createAuthModule({
     config,
     logger: options.logger,
-    authRateLimit: options.authRateLimit,
+    authRateLimit: {
+      windowMs: config.rateLimit.authWindowMs,
+      limit: config.rateLimit.authMax,
+      limiterName: 'auth',
+      metrics: options.metrics,
+      ...options.authRateLimit,
+    },
     ...options.auth,
   });
 
@@ -483,6 +494,24 @@ export function registerRoutes(
 
   app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
+  if (options.metrics && config.observability.metricsEnabled) {
+    app.use('/metrics', createMetricsRouter(options.metrics));
+    if (config.observability.metricsToken) {
+      app.use(
+        '/api/v1/metrics',
+        createMetricsRouter(options.metrics, { token: config.observability.metricsToken }),
+      );
+    }
+  }
+  if (options.errorTracker) {
+    app.use(
+      '/api/v1/telemetry',
+      createTelemetryRouter({
+        errorTracker: options.errorTracker,
+        metrics: options.metrics,
+      }),
+    );
+  }
   app.use('/api/v1/auth', authModule.router);
   app.use('/api/v1/organizations', organizationModule.router);
   app.use('/api/v1/organizations/:organizationId/members', memberModule.router);

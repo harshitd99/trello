@@ -10,9 +10,11 @@ import type {
 } from '@trello/types';
 import { createApp } from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/database/index.js';
+import { ActivityModel } from '../src/modules/activity/index.js';
 import { RefreshTokenModel } from '../src/modules/auth/index.js';
 import { BoardMembershipModel, BoardModel } from '../src/modules/boards/index.js';
 import { ListModel } from '../src/modules/lists/index.js';
+import { NotificationModel } from '../src/modules/notifications/index.js';
 import {
   OrganizationMembershipModel,
   OrganizationModel,
@@ -64,6 +66,8 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)(
       vi.restoreAllMocks();
       app = buildApp();
       await Promise.all([
+        NotificationModel.deleteMany({}).exec(),
+        ActivityModel.deleteMany({}).exec(),
         ListModel.deleteMany({}).exec(),
         BoardMembershipModel.deleteMany({}).exec(),
         BoardModel.deleteMany({}).exec(),
@@ -77,6 +81,8 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)(
     afterAll(async () => {
       if (mongoose.connection.readyState === 1) {
         await Promise.all([
+          NotificationModel.deleteMany({}).exec(),
+          ActivityModel.deleteMany({}).exec(),
           ListModel.deleteMany({}).exec(),
           BoardMembershipModel.deleteMany({}).exec(),
           BoardModel.deleteMany({}).exec(),

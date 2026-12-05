@@ -11,7 +11,9 @@ import type {
 import { createApp } from '../src/app.js';
 import { AuthorizationService, PERMISSIONS } from '../src/authorization/index.js';
 import { connectDatabase, disconnectDatabase } from '../src/database/index.js';
+import { ActivityModel } from '../src/modules/activity/index.js';
 import { RefreshTokenModel } from '../src/modules/auth/index.js';
+import { NotificationModel } from '../src/modules/notifications/index.js';
 import {
   MongooseOrganizationMembershipRepository,
   MongooseOrganizationRepository,
@@ -58,6 +60,8 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)('Organization members live MongoDB 8 integ
 
   beforeEach(async () => {
     await Promise.all([
+      NotificationModel.deleteMany({}).exec(),
+      ActivityModel.deleteMany({}).exec(),
       OrganizationMembershipModel.deleteMany({}).exec(),
       OrganizationModel.deleteMany({}).exec(),
       RefreshTokenModel.deleteMany({}).exec(),
@@ -68,6 +72,8 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)('Organization members live MongoDB 8 integ
   afterAll(async () => {
     if (mongoose.connection.readyState === 1) {
       await Promise.all([
+        NotificationModel.deleteMany({}).exec(),
+        ActivityModel.deleteMany({}).exec(),
         OrganizationMembershipModel.deleteMany({}).exec(),
         OrganizationModel.deleteMany({}).exec(),
         RefreshTokenModel.deleteMany({}).exec(),

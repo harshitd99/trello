@@ -1,5 +1,6 @@
 import type { Request, RequestHandler, Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import type { AppMetrics, RateLimiterKind } from '../observability/metrics.js';
 import { AppError, buildErrorResponse } from '../utils/errors.js';
 import { getRequestId } from './request-id.js';
 
@@ -7,6 +8,8 @@ export interface RateLimitMiddlewareOptions {
   windowMs?: number;
   limit?: number;
   skip?: (req: Request) => boolean;
+  metrics?: AppMetrics;
+  limiterName?: RateLimiterKind;
 }
 
 const DEFAULT_WINDOW_MS = 60 * 1000;
@@ -18,6 +21,8 @@ const HEALTH_PATHS = new Set([
   '/health/ready',
   '/api/v1/health',
   '/api/v1/health/ready',
+  '/metrics',
+  '/api/v1/metrics',
 ]);
 
 /**
@@ -26,6 +31,8 @@ const HEALTH_PATHS = new Set([
 export function createRateLimitMiddleware(
   options: RateLimitMiddlewareOptions = {},
 ): RequestHandler {
+  const limiterName: RateLimiterKind = options.limiterName ?? 'api';
+
   return rateLimit({
     windowMs: options.windowMs ?? DEFAULT_WINDOW_MS,
     limit: options.limit ?? DEFAULT_LIMIT,
@@ -34,6 +41,11 @@ export function createRateLimitMiddleware(
     skip: options.skip ?? ((req: Request) => HEALTH_PATHS.has(req.path)),
     handler: (req: Request, res: Response) => {
       const requestId = getRequestId(req, res);
+      options.metrics?.recordRateLimitHit(limiterName);
+      req.log?.warn(
+        { requestId, limiter: limiterName, path: req.path, method: req.method },
+        'API rate limit exceeded',
+      );
       res.status(429).json(buildErrorResponse(AppError.rateLimited(), requestId));
     },
   });
@@ -46,6 +58,8 @@ export function createRateLimitMiddleware(
 export function createAuthRateLimitMiddleware(
   options: RateLimitMiddlewareOptions = {},
 ): RequestHandler {
+  const limiterName: RateLimiterKind = options.limiterName ?? 'auth';
+
   return rateLimit({
     windowMs: options.windowMs ?? DEFAULT_AUTH_WINDOW_MS,
     limit: options.limit ?? DEFAULT_AUTH_LIMIT,
@@ -54,6 +68,11 @@ export function createAuthRateLimitMiddleware(
     ...(options.skip ? { skip: options.skip } : {}),
     handler: (req: Request, res: Response) => {
       const requestId = getRequestId(req, res);
+      options.metrics?.recordRateLimitHit(limiterName);
+      req.log?.warn(
+        { requestId, limiter: limiterName, path: req.path, method: req.method },
+        'Authentication rate limit exceeded',
+      );
       res
         .status(429)
         .json(

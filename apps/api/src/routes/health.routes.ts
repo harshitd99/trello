@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import type { ApiErrorResponse, ApiSuccessResponse } from '@trello/types';
 import { checkDatabaseReadiness } from '../database/index.js';
 import { getRequestId } from '../middleware/request-id.js';
+import type { AppMetrics } from '../observability/metrics.js';
 import { AppError, buildErrorResponse } from '../utils/errors.js';
 
 export interface HealthCheckData {
@@ -22,6 +23,7 @@ export interface ReadinessCheckData {
 
 export interface HealthRouterOptions {
   checkDatabaseReadiness?: () => Promise<boolean>;
+  metrics?: AppMetrics;
 }
 
 /**
@@ -56,6 +58,8 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
       } catch {
         ready = false;
       }
+
+      options.metrics?.setDatabaseReady(ready);
 
       if (!ready) {
         const requestId = getRequestId(req, res);

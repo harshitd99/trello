@@ -10,7 +10,11 @@ import type {
   SocketAck,
 } from '@trello/types';
 import { createAppWithRuntime } from '../src/app.js';
-import { createRealtimeGateway, createRealtimeServer } from '../src/realtime/index.js';
+import {
+  createRealtimeGateway,
+  createRealtimeServer,
+  type SocketEventRateLimitOptions,
+} from '../src/realtime/index.js';
 import {
   InMemoryActivityStore,
   InMemoryNotificationStore,
@@ -62,7 +66,9 @@ function waitForEvent<K extends keyof ServerToClientEvents>(
   });
 }
 
-async function createRealtimeTestHarness() {
+async function createRealtimeTestHarness(options?: {
+  eventRateLimit?: SocketEventRateLimitOptions;
+}) {
   const userStore = new InMemoryUserRepository();
   const refreshTokenStore = new InMemoryRefreshTokenRepository();
   const orgMemberStore = new InMemoryOrganizationMembershipStore({ userRepository: userStore });
@@ -80,7 +86,7 @@ async function createRealtimeTestHarness() {
 
   const config = createTestConfig({ HOST: '127.0.0.1' });
 
-  const { app, authService, authorizationService } = createAppWithRuntime({
+  const { app, authService, authorizationService, metrics } = createAppWithRuntime({
     config,
     rateLimit: { windowMs: 60_000, limit: 1000 },
     authRateLimit: { windowMs: 60_000, limit: 1000 },
@@ -152,6 +158,8 @@ async function createRealtimeTestHarness() {
     authService,
     authorizationService,
     realtimeGateway,
+    metrics,
+    eventRateLimit: options?.eventRateLimit,
   });
 
   await new Promise<void>((resolve) => {
@@ -206,7 +214,7 @@ async function createRealtimeTestHarness() {
     await realtime.close();
   };
 
-  return { app, registerUser, connectSocket, cleanup };
+  return { app, realtime, registerUser, connectSocket, cleanup };
 }
 
 describe('Phase 15 Socket.IO authentication, room authorization, realtime broadcasts, presence, and eviction', () => {
@@ -443,6 +451,87 @@ describe('Phase 15 Socket.IO authentication, room authorization, realtime broadc
       await new Promise((r) => setTimeout(r, 80));
       expect(bobReceivedAfterBoardRemoval).toBe(false);
       expect(charlieLeaked).toBe(false);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it('enforces per-socket event rate limits and evicts board rooms on board deletion', async () => {
+    const harness = await createRealtimeTestHarness({
+      eventRateLimit: { windowMs: 60_000, maxEvents: 2 },
+    });
+
+    try {
+      const registerUser = async (email: string, username: string) => {
+        const res = await request(harness.app).post('/api/v1/auth/register').send({
+          name: username,
+          username,
+          email,
+          password: 'Password123!',
+        });
+        expect(res.status).toBe(201);
+        return {
+          token: res.body.data.accessToken as string,
+        };
+      };
+
+      const alice = await registerUser('alice-rl@example.com', 'alice_rl');
+      const orgRes = await request(harness.app)
+        .post('/api/v1/organizations')
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ name: 'Rate Limit Org' });
+      expect(orgRes.status).toBe(201);
+      const orgId = orgRes.body.data.id as string;
+
+      const boardRes = await request(harness.app)
+        .post('/api/v1/boards')
+        .set('Authorization', `Bearer ${alice.token}`)
+        .send({ organizationId: orgId, name: 'Ephemeral Board' });
+      expect(boardRes.status).toBe(201);
+      const boardId = boardRes.body.data.id as string;
+
+      const aliceSocket = await harness.connectSocket(alice.token);
+
+      const joinAck1 = await new Promise<SocketAck<{ boardId: string }>>((resolve) => {
+        aliceSocket.emit('board:join', { boardId }, resolve);
+      });
+      expect(joinAck1).toEqual({ ok: true, data: { boardId } });
+
+      // Delete board -> board:deleted broadcast + automatic room & presence eviction
+      const boardDeletedPromise = waitForEvent(aliceSocket, 'board:deleted');
+      const deleteBoardRes = await request(harness.app)
+        .delete(`/api/v1/boards/${boardId}`)
+        .set('Authorization', `Bearer ${alice.token}`);
+      expect(deleteBoardRes.status).toBe(200);
+      expect((await boardDeletedPromise).boardId).toBe(boardId);
+
+      // Wait briefly for async room eviction
+      await new Promise((r) => setTimeout(r, 50));
+      const boardRoomSockets = await harness.realtime.io.in(`board:${boardId}`).fetchSockets();
+      expect(boardRoomSockets).toHaveLength(0);
+
+      // Second event succeeds (within maxEvents=2), third event is rate-limited
+      const joinAck2 = await new Promise<SocketAck<{ organizationId: string }>>((resolve) => {
+        aliceSocket.emit('organization:join', { organizationId: orgId }, resolve);
+      });
+      expect(joinAck2).toEqual({ ok: true, data: { organizationId: orgId } });
+
+      const rateLimitedAck = await new Promise<SocketAck<{ organizationId: string }>>((resolve) => {
+        aliceSocket.emit('organization:join', { organizationId: orgId }, resolve);
+      });
+      expect(rateLimitedAck.ok).toBe(false);
+      if (!rateLimitedAck.ok) {
+        expect(rateLimitedAck.error.code).toBe('RATE_LIMIT_EXCEEDED');
+      }
+
+      const metricsRes = await request(harness.app).get('/metrics');
+      expect(metricsRes.status).toBe(200);
+      expect(metricsRes.text).toContain(
+        'trello_rate_limit_hits_total{limiter="socket",service="api",env="test"} 1',
+      );
+      expect(metricsRes.text).toContain(
+        'trello_socket_connections_active{service="api",env="test"} 1',
+      );
     } finally {
       await harness.cleanup();
     }

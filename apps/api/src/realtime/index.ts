@@ -14,6 +14,7 @@ export {
   type CreateRealtimeServerOptions,
   type RealtimeServerHandle,
   type SocketData,
+  type SocketEventRateLimitOptions,
   type TypedSocket,
   type TypedSocketServer,
 } from './socket.server.js';

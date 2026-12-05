@@ -9,3 +9,4 @@ export * from './list.js';
 export * from './notification.js';
 export * from './organization.js';
 export * from './socket.js';
+export * from './telemetry.js';

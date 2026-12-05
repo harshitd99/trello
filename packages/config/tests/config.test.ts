@@ -47,7 +47,19 @@ describe('@trello/config', () => {
       trustProxy: false,
       hstsEnabled: false,
     });
-    expect(config.database).toEqual({ uri: 'mongodb://localhost:27017/trello' });
+    expect(config.database).toEqual({
+      uri: 'mongodb://localhost:27017/trello',
+      maxPoolSize: 10,
+    });
+    expect(config.rateLimit).toEqual({
+      windowMs: 60_000,
+      max: 100,
+      authWindowMs: 900_000,
+      authMax: 20,
+    });
+    expect(config.observability).toEqual({
+      metricsEnabled: true,
+    });
     expect(config.jwt).toEqual({
       accessSecret: 'dev-access-secret-123456',
       accessExpiresIn: '15m',
@@ -280,5 +292,134 @@ describe('@trello/config', () => {
     expect(() => parseEnv({ ...DEV_ENV, TRUST_PROXY: 'true' })).toThrow(/must not be "true"/);
     expect(() => parseEnv({ ...DEV_ENV, TRUST_PROXY: '99' })).toThrow(/between 0 and 10/);
     expect(() => parseEnv({ ...DEV_ENV, TRUST_PROXY: 'invalid-proxy' })).toThrow(/TRUST_PROXY/);
+  });
+
+  it('validates pool size, rate limit, and observability settings', () => {
+    const config = loadConfig({
+      ...PROD_ENV,
+      MONGO_MAX_POOL_SIZE: '25',
+      RATE_LIMIT_WINDOW_MS: '30000',
+      RATE_LIMIT_MAX: '250',
+      AUTH_RATE_LIMIT_WINDOW_MS: '600000',
+      AUTH_RATE_LIMIT_MAX: '10',
+      METRICS_ENABLED: 'false',
+      METRICS_TOKEN: 'metrics-scrape-token-123456',
+      ERROR_TRACKING_WEBHOOK_URL: 'https://errors.example.com/ingest',
+    });
+
+    expect(config.database.maxPoolSize).toBe(25);
+    expect(config.rateLimit).toEqual({
+      windowMs: 30_000,
+      max: 250,
+      authWindowMs: 600_000,
+      authMax: 10,
+    });
+    expect(config.observability).toEqual({
+      metricsEnabled: false,
+      metricsToken: 'metrics-scrape-token-123456',
+      errorTrackingWebhookUrl: 'https://errors.example.com/ingest',
+    });
+
+    expect(() => parseEnv({ ...DEV_ENV, METRICS_TOKEN: 'short' })).toThrow(/at least 16/);
+    expect(() =>
+      parseEnv({ ...DEV_ENV, ERROR_TRACKING_WEBHOOK_URL: 'ftp://errors.example.com' }),
+    ).toThrow(/http:\/\/ or https:\/\//);
+    expect(() => parseEnv({ ...DEV_ENV, ERROR_TRACKING_WEBHOOK_URL: 'not-a-url' })).toThrow(
+      /valid URL/,
+    );
+  });
+
+  it('enforces SSRF restrictions on ERROR_TRACKING_WEBHOOK_URL', () => {
+    const blockedUrls = [
+      'http://127.0.0.1:8080/hook',
+      'http://localhost:9000/hook',
+      'https://[::1]/hook',
+      'https://10.0.0.5/hook',
+      'https://172.16.0.10/hook',
+      'https://192.168.1.50/hook',
+      'https://169.254.169.254/latest/meta-data',
+      'https://metadata.google.internal/computeMetadata/v1',
+      'https://collector.internal/hook',
+      'https://collector.local/hook',
+      'https://[::ffff:127.0.0.1]/hook',
+      'https://[fd00:ec2::254]/hook',
+      'https://user:secret@errors.example.com/hook',
+    ];
+
+    for (const url of blockedUrls) {
+      expect(() => parseEnv({ ...DEV_ENV, ERROR_TRACKING_WEBHOOK_URL: url })).toThrow(
+        EnvValidationError,
+      );
+    }
+
+    // Production requires https://
+    expect(() =>
+      parseEnv({ ...PROD_ENV, ERROR_TRACKING_WEBHOOK_URL: 'http://errors.example.com/hook' }),
+    ).toThrow(/https:\/\/ in production/);
+
+    // Valid external HTTPS URL succeeds in production
+    expect(
+      loadConfig({
+        ...PROD_ENV,
+        ERROR_TRACKING_WEBHOOK_URL: 'https://errors.example.com/hook',
+      }).observability.errorTrackingWebhookUrl,
+    ).toBe('https://errors.example.com/hook');
+  });
+
+  it('supports HTTP_RATE_LIMIT_* compatibility, precedence, empty Compose vars, and invalid values', () => {
+    // Defaults
+    expect(loadConfig(DEV_ENV).rateLimit).toEqual({
+      windowMs: 60_000,
+      max: 100,
+      authWindowMs: 900_000,
+      authMax: 20,
+    });
+
+    // Empty string env vars (from unset Compose interpolations) fall back to defaults
+    expect(
+      loadConfig({
+        ...DEV_ENV,
+        MONGO_MAX_POOL_SIZE: '',
+        HTTP_RATE_LIMIT_WINDOW_MS: '',
+        HTTP_RATE_LIMIT_MAX: '',
+        RATE_LIMIT_WINDOW_MS: '',
+        RATE_LIMIT_MAX: '',
+        METRICS_ENABLED: '',
+      }).rateLimit,
+    ).toEqual({
+      windowMs: 60_000,
+      max: 100,
+      authWindowMs: 900_000,
+      authMax: 20,
+    });
+
+    // Legacy RATE_LIMIT_* only
+    expect(
+      loadConfig({ ...DEV_ENV, RATE_LIMIT_WINDOW_MS: '45000', RATE_LIMIT_MAX: '150' }).rateLimit,
+    ).toMatchObject({ windowMs: 45_000, max: 150 });
+
+    // New HTTP_RATE_LIMIT_* only
+    expect(
+      loadConfig({ ...DEV_ENV, HTTP_RATE_LIMIT_WINDOW_MS: '30000', HTTP_RATE_LIMIT_MAX: '220' })
+        .rateLimit,
+    ).toMatchObject({ windowMs: 30_000, max: 220 });
+
+    // Both set -> HTTP_RATE_LIMIT_* takes precedence
+    expect(
+      loadConfig({
+        ...DEV_ENV,
+        RATE_LIMIT_WINDOW_MS: '45000',
+        RATE_LIMIT_MAX: '150',
+        HTTP_RATE_LIMIT_WINDOW_MS: '15000',
+        HTTP_RATE_LIMIT_MAX: '80',
+      }).rateLimit,
+    ).toMatchObject({ windowMs: 15_000, max: 80 });
+
+    // Invalid values fail validation for either variable name
+    expect(() => parseEnv({ ...DEV_ENV, HTTP_RATE_LIMIT_WINDOW_MS: '500' })).toThrow(
+      EnvValidationError,
+    );
+    expect(() => parseEnv({ ...DEV_ENV, HTTP_RATE_LIMIT_MAX: '0' })).toThrow(EnvValidationError);
+    expect(() => parseEnv({ ...DEV_ENV, RATE_LIMIT_MAX: '-5' })).toThrow(EnvValidationError);
   });
 });

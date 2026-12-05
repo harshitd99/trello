@@ -2,15 +2,43 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   BoardPresenceUser,
+  Card,
   ClientToServerEvents,
+  List,
+  NotificationUnreadCount,
+  PaginatedResult,
   PresenceStatus,
   ServerToClientEvents,
 } from '@trello/types';
 import { useToast } from '../../../components';
+import { refreshSessionToken } from '../../../services/apiClient';
 import { socket as defaultSocket, type TypedClientSocket } from '../../../services/socket';
 import { tokenStore } from '../../../services/tokenStore';
 import { useAuth } from '../../auth';
 import { RealtimeContext, type RealtimeConnectionStatus } from '../context/RealtimeContext';
+
+interface SocketConnectErrorData {
+  code?: string;
+  statusCode?: number;
+}
+
+function isSocketAuthError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+
+  const errObj = error as { message?: unknown; data?: SocketConnectErrorData };
+  if (errObj.data?.code === 'UNAUTHORIZED' || errObj.data?.statusCode === 401) {
+    return true;
+  }
+
+  return (
+    typeof errObj.message === 'string' &&
+    /(?:authentication required|invalid authentication token|jwt expired|unauthorized)/i.test(
+      errObj.message,
+    )
+  );
+}
 
 export interface SocketProviderProps {
   children: ReactNode;
@@ -34,6 +62,8 @@ export function SocketProvider({
 
   const joinedBoardsRef = useRef(new Set<string>());
   const joinedOrganizationsRef = useRef(new Set<string>());
+  const isRefreshingAuthRef = useRef(false);
+  const authRefreshFailedRef = useRef(false);
 
   useEffect(() => {
     return tokenStore.subscribe((nextToken) => {
@@ -113,6 +143,7 @@ export function SocketProvider({
 
   useEffect(() => {
     const onConnect = () => {
+      authRefreshFailedRef.current = false;
       setConnectionStatus('connected');
       for (const boardId of joinedBoardsRef.current) {
         socketClient.emit('board:join', { boardId });
@@ -126,7 +157,32 @@ export function SocketProvider({
       setConnectionStatus('disconnected');
     };
 
-    const onConnectError = () => {
+    const onConnectError = (error?: unknown) => {
+      if (
+        isSocketAuthError(error) &&
+        !isRefreshingAuthRef.current &&
+        !authRefreshFailedRef.current
+      ) {
+        isRefreshingAuthRef.current = true;
+        setConnectionStatus('reconnecting');
+
+        void refreshSessionToken({ notifyOnFailure: true })
+          .then((payload) => {
+            socketClient.auth = { token: payload.accessToken };
+            if (!socketClient.connected) {
+              socketClient.connect();
+            }
+          })
+          .catch(() => {
+            authRefreshFailedRef.current = true;
+            setConnectionStatus('error');
+          })
+          .finally(() => {
+            isRefreshingAuthRef.current = false;
+          });
+        return;
+      }
+
       setConnectionStatus('error');
     };
 
@@ -235,20 +291,108 @@ export function SocketProvider({
       }
     };
 
-    const onListChanged = ({ boardId }: { boardId: string }) => {
-      void queryClient.invalidateQueries({ queryKey: ['board-lists', boardId] });
-      void queryClient.invalidateQueries({ queryKey: ['board-cards', boardId] });
+    const isSelfEcho = (actorId?: string): boolean =>
+      Boolean(actorId && user?.id && actorId === user.id);
+
+    const onListChanged = (payload: {
+      boardId: string;
+      actorId?: string;
+      list?: List;
+      listId?: string;
+    }) => {
+      if (payload.list) {
+        const updatedList = payload.list;
+        for (const includeArchived of [false, true]) {
+          queryClient.setQueryData<List[]>(
+            ['board-lists', payload.boardId, includeArchived],
+            (current) => {
+              if (!current) {
+                return current;
+              }
+              const exists = current.some((item) => item.id === updatedList.id);
+              if (!exists) {
+                return updatedList.isArchived && !includeArchived
+                  ? current
+                  : [...current, updatedList].sort((a, b) => a.position - b.position);
+              }
+              return current
+                .map((item) => (item.id === updatedList.id ? updatedList : item))
+                .filter((item) => includeArchived || !item.isArchived);
+            },
+          );
+        }
+      } else if (payload.listId) {
+        for (const includeArchived of [false, true]) {
+          queryClient.setQueryData<List[]>(
+            ['board-lists', payload.boardId, includeArchived],
+            (current) => current?.filter((item) => item.id !== payload.listId),
+          );
+        }
+      }
+
+      if (!isSelfEcho(payload.actorId)) {
+        void queryClient.invalidateQueries({ queryKey: ['board-lists', payload.boardId] });
+        void queryClient.invalidateQueries({ queryKey: ['board-cards', payload.boardId] });
+      }
     };
 
     const onCardChanged = (payload: {
       boardId: string;
+      actorId?: string;
       cardId?: string;
-      card?: { id: string };
+      card?: Card;
+      toListId?: string;
+      position?: number;
     }) => {
-      void queryClient.invalidateQueries({ queryKey: ['board-cards', payload.boardId] });
       const cardId = payload.cardId ?? payload.card?.id;
-      if (cardId) {
-        void queryClient.invalidateQueries({ queryKey: ['card-detail', cardId] });
+
+      if (payload.card) {
+        const updatedCard = payload.card;
+        for (const includeArchived of [false, true]) {
+          queryClient.setQueryData<PaginatedResult<Card>>(
+            ['board-cards', payload.boardId, includeArchived],
+            (current) => {
+              if (!current) {
+                return current;
+              }
+              const exists = current.items.some((item) => item.id === updatedCard.id);
+              const nextItems = exists
+                ? current.items
+                    .map((item) => (item.id === updatedCard.id ? updatedCard : item))
+                    .filter((item) => includeArchived || !item.isArchived)
+                : updatedCard.isArchived && !includeArchived
+                  ? current.items
+                  : [...current.items, updatedCard];
+              return { ...current, items: nextItems };
+            },
+          );
+        }
+      } else if (payload.toListId !== undefined && payload.position !== undefined && cardId) {
+        for (const includeArchived of [false, true]) {
+          queryClient.setQueryData<PaginatedResult<Card>>(
+            ['board-cards', payload.boardId, includeArchived],
+            (current) => {
+              if (!current) {
+                return current;
+              }
+              return {
+                ...current,
+                items: current.items.map((item) =>
+                  item.id === cardId
+                    ? { ...item, listId: payload.toListId!, position: payload.position! }
+                    : item,
+                ),
+              };
+            },
+          );
+        }
+      }
+
+      if (!isSelfEcho(payload.actorId)) {
+        void queryClient.invalidateQueries({ queryKey: ['board-cards', payload.boardId] });
+        if (cardId) {
+          void queryClient.invalidateQueries({ queryKey: ['card-detail', cardId] });
+        }
       }
     };
 
@@ -289,6 +433,11 @@ export function SocketProvider({
     const onNotificationCreated: ServerToClientEvents['notification:created'] = ({
       notification,
     }) => {
+      queryClient.setQueryData<NotificationUnreadCount>(
+        ['notifications', 'unread-count'],
+        (current) =>
+          current ? { unreadCount: current.unreadCount + (notification.isRead ? 0 : 1) } : current,
+      );
       void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       showToast({
         variant: 'info',
@@ -384,6 +533,7 @@ export function SocketProvider({
     }
 
     if (status === 'authenticated' && user && accessToken) {
+      authRefreshFailedRef.current = false;
       socketClient.auth = { token: accessToken };
       if (!socketClient.connected) {
         setConnectionStatus('connecting');
@@ -393,6 +543,7 @@ export function SocketProvider({
     }
 
     if (status === 'unauthenticated') {
+      authRefreshFailedRef.current = false;
       joinedBoardsRef.current.clear();
       joinedOrganizationsRef.current.clear();
       setPresenceByBoard({});

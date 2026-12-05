@@ -4,8 +4,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { BoardMemberDto, BoardSummary, OrganizationSummary, User } from '@trello/types';
 import { createApp } from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/database/index.js';
+import { ActivityModel } from '../src/modules/activity/index.js';
 import { RefreshTokenModel } from '../src/modules/auth/index.js';
 import { BoardMembershipModel, BoardModel } from '../src/modules/boards/index.js';
+import { NotificationModel } from '../src/modules/notifications/index.js';
 import {
   OrganizationMembershipModel,
   OrganizationModel,
@@ -48,6 +50,8 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)('Boards live MongoDB 8 integration', () =>
 
   beforeEach(async () => {
     await Promise.all([
+      NotificationModel.deleteMany({}).exec(),
+      ActivityModel.deleteMany({}).exec(),
       BoardMembershipModel.deleteMany({}).exec(),
       BoardModel.deleteMany({}).exec(),
       OrganizationMembershipModel.deleteMany({}).exec(),
@@ -60,6 +64,8 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)('Boards live MongoDB 8 integration', () =>
   afterAll(async () => {
     if (mongoose.connection.readyState === 1) {
       await Promise.all([
+        NotificationModel.deleteMany({}).exec(),
+        ActivityModel.deleteMany({}).exec(),
         BoardMembershipModel.deleteMany({}).exec(),
         BoardModel.deleteMany({}).exec(),
         OrganizationMembershipModel.deleteMany({}).exec(),

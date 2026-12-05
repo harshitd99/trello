@@ -4,10 +4,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { BoardSummary, Card, List, OrganizationSummary, User } from '@trello/types';
 import { createApp } from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/database/index.js';
+import { ActivityModel } from '../src/modules/activity/index.js';
 import { RefreshTokenModel } from '../src/modules/auth/index.js';
 import { BoardMembershipModel, BoardModel } from '../src/modules/boards/index.js';
 import { CardModel, MongooseCardRepository } from '../src/modules/cards/index.js';
 import { ListModel } from '../src/modules/lists/index.js';
+import { NotificationModel } from '../src/modules/notifications/index.js';
 import {
   OrganizationMembershipModel,
   OrganizationModel,
@@ -65,6 +67,8 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)(
     beforeEach(async () => {
       vi.restoreAllMocks();
       await Promise.all([
+        NotificationModel.deleteMany({}).exec(),
+        ActivityModel.deleteMany({}).exec(),
         CardModel.deleteMany({}).exec(),
         ListModel.deleteMany({}).exec(),
         BoardMembershipModel.deleteMany({}).exec(),
@@ -79,6 +83,8 @@ describe.runIf(SHOULD_RUN_LIVE_MONGO)(
     afterAll(async () => {
       if (mongoose.connection.readyState === 1) {
         await Promise.all([
+          NotificationModel.deleteMany({}).exec(),
+          ActivityModel.deleteMany({}).exec(),
           CardModel.deleteMany({}).exec(),
           ListModel.deleteMany({}).exec(),
           BoardMembershipModel.deleteMany({}).exec(),

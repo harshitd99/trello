@@ -24,8 +24,14 @@ Request -> middleware -> validation -> authorization -> controller -> service ->
 
 Socket -> authentication -> authorization -> room -> event -> emitter -> clients
 
+## Observability & Production Hardening
+
+- Request correlation IDs (`X-Request-Id`) originate at Nginx (`$effective_request_id`) or Express and flow into Pino logs, HTTP error responses, and Socket.IO handshakes.
+- Prometheus-compatible application metrics (`prom-client`) are exposed on internal `GET /metrics` (and optionally `GET /api/v1/metrics` when `METRICS_TOKEN` is configured).
+- `StructuredErrorTracker` emits fingerprinted server exceptions and sanitized frontend runtime crashes (`POST /api/v1/telemetry/errors`, capped at `16kb` with client & server token/credential scrubbing), with optional SSRF-hardened webhook forwarding (`ERROR_TRACKING_WEBHOOK_URL`, requiring `https://` in production, validating resolved DNS IPs with IP pinning, and blocking redirects).
+
 ## Scaling strategy
 
 Start as a modular monolith.
 
-Introduce Redis, workers, or separate services only when measurable scale or operational requirements justify them.
+Introduce Redis, workers, Prometheus/Grafana profiles, OpenTelemetry, or separate services only when measurable scale or operational requirements justify them.

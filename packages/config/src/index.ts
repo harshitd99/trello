@@ -27,5 +27,14 @@ export {
   type DatabaseConfig,
   type JwtConfig,
   type LoggingConfig,
+  type ObservabilityConfig,
+  type RateLimitConfig,
   type ServerConfig,
 } from './config.js';
+
+export {
+  isBlockedWebhookIpAddress,
+  validateWebhookUrl,
+  type ValidateWebhookUrlOptions,
+  type WebhookUrlValidationResult,
+} from './webhook-url.js';

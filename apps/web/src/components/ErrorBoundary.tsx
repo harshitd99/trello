@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { reportClientError } from '../utils/errorReporter';
 import { Button } from './Button';
 
 export interface ErrorBoundaryProps {
@@ -16,8 +17,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return { hasError: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Error details are deliberately kept out of user-facing DOM.
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    // Error details are deliberately kept out of user-facing DOM, but sanitized telemetry is reported.
+    if (import.meta.env.MODE !== 'test') {
+      reportClientError({
+        error,
+        source: 'error-boundary',
+        componentStack: info.componentStack ?? undefined,
+      });
+    }
   }
 
   private handleReset = (): void => {

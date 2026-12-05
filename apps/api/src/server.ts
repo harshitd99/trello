@@ -18,6 +18,12 @@ import {
   type DisconnectDatabaseOptions,
 } from './database/index.js';
 import {
+  createAppMetrics,
+  createErrorTracker,
+  type AppMetrics,
+  type ErrorTracker,
+} from './observability/index.js';
+import {
   createRealtimeGateway,
   createRealtimeServer,
   type RealtimeServerHandle,
@@ -40,6 +46,8 @@ export interface StartedServer {
   realtime: RealtimeServerHandle;
   config: AppConfig;
   logger: Logger;
+  metrics: AppMetrics;
+  errorTracker: ErrorTracker;
   shutdown: (signal?: string) => Promise<void>;
 }
 
@@ -88,19 +96,30 @@ function closeHttpServer(server: Server, timeoutMs: number): Promise<void> {
 export async function startServer(options: StartServerOptions = {}): Promise<StartedServer> {
   const config = options.config ?? initializeConfig();
   const logger = options.logger ?? createLogger(config);
+  const metrics = createAppMetrics(config);
+  const errorTracker = createErrorTracker({
+    logger,
+    metrics,
+    env: config.env,
+    webhookUrl: config.observability.errorTrackingWebhookUrl,
+  });
   const connectDb = options.connectDb ?? connectDatabase;
   const disconnectDb = options.disconnectDb ?? disconnectDatabase;
   const shutdownTimeoutMs = options.shutdownTimeoutMs ?? DEFAULT_SHUTDOWN_TIMEOUT_MS;
 
   await connectDb({
     uri: config.database.uri,
+    maxPoolSize: config.database.maxPoolSize,
     logger,
   });
+  metrics.setDatabaseReady(true);
 
   const realtimeGateway = createRealtimeGateway();
   const { app, authService, authorizationService } = createAppWithRuntime({
     config,
     logger,
+    metrics,
+    errorTracker,
     checkDatabaseReadiness: options.checkDatabaseReadiness,
     realtimeGateway,
   });
@@ -113,6 +132,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     authService,
     authorizationService,
     realtimeGateway,
+    metrics,
+    errorTracker,
   });
 
   try {
@@ -160,6 +181,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
 
       try {
         await disconnectDb({ logger });
+        metrics.setDatabaseReady(false);
       } catch (error) {
         closeError ??= error;
       }
@@ -180,6 +202,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     realtime,
     config,
     logger,
+    metrics,
+    errorTracker,
     shutdown,
   };
 }
@@ -227,6 +251,12 @@ async function bootstrap(): Promise<void> {
   process.on('SIGINT', () => handleSignal('SIGINT'));
 
   process.on('unhandledRejection', (reason) => {
+    started?.errorTracker.captureException(reason, {
+      source: 'process',
+      code: 'UNHANDLED_REJECTION',
+      statusCode: 500,
+      isOperational: false,
+    });
     started?.logger.fatal({ err: reason }, 'Unhandled promise rejection');
     void started
       ?.shutdown('unhandledRejection')
@@ -235,6 +265,12 @@ async function bootstrap(): Promise<void> {
   });
 
   process.on('uncaughtException', (error) => {
+    started?.errorTracker.captureException(error, {
+      source: 'process',
+      code: 'UNCAUGHT_EXCEPTION',
+      statusCode: 500,
+      isOperational: false,
+    });
     started?.logger.fatal({ err: error }, 'Uncaught exception');
     void started
       ?.shutdown('uncaughtException')
