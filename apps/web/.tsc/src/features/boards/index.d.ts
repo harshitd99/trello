@@ -10,6 +10,7 @@ export { useBoard } from './hooks/useBoard';
 export { useBoardMembers, type UseBoardMembersOptions } from './hooks/useBoardMembers';
 export { useBoards, type UseBoardsOptions } from './hooks/useBoards';
 export { BoardPage } from './pages/BoardPage';
+export { BoardsDirectoryPage } from './pages/BoardsDirectoryPage';
 export * from './types';
 export * from './utils/validation';
 //# sourceMappingURL=index.d.ts.map

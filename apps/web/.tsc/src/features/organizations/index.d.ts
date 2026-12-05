@@ -7,6 +7,7 @@ export { OrganizationProvider } from './components/OrganizationProvider';
 export type { OrganizationProviderProps } from './components/OrganizationProvider';
 export { OrganizationSwitcher } from './components/OrganizationSwitcher';
 export { OrganizationWorkspaceCard } from './components/OrganizationWorkspaceCard';
+export { WorkspacePage } from './pages/WorkspacePage';
 export { OrganizationContext } from './context/OrganizationContext';
 export { useOptionalOrganizations, useOrganizations } from './hooks/useOrganizations';
 export type { CreateOrganizationField, CreateOrganizationFormValues, CreateOrganizationInput, DeleteOrganizationPayload, FieldErrors, ListOrganizationsQuery, Organization, OrganizationContextValue, OrganizationRole, OrganizationSummary, PaginatedResult, PaginationMeta, UpdateOrganizationField, UpdateOrganizationFormValues, UpdateOrganizationInput, } from './types';

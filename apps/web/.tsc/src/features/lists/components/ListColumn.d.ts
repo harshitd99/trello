@@ -1,10 +1,11 @@
-import type { Label } from '@trello/types';
+import type { Label, UserSummary } from '@trello/types';
 import { type Card, type CreateCardInput } from '../../cards';
 import type { DeleteListPayload, List, UpdateListInput } from '../types';
 export interface ListColumnProps {
     list: List;
     cards?: readonly Card[];
     labelMap?: ReadonlyMap<string, Label>;
+    memberMap?: ReadonlyMap<string, UserSummary>;
     isLoadingCards?: boolean;
     isCreatingCard?: boolean;
     activeIndex: number;
@@ -25,5 +26,5 @@ export interface ListColumnProps {
     onDragEndCard?: () => void;
     onDropOnCard?: (targetCard: Card) => void;
 }
-export declare function ListColumn({ list, cards, labelMap, isLoadingCards, isCreatingCard, activeIndex, activeCount, canMutate, isUpdating, isDeleting, isReordering, onUpdateList, onDeleteList, onCreateCard, onOpenCard, onMoveLeft, onMoveRight, onDragStartList, onDropOnList, onDragStartCard, onDragEndCard, onDropOnCard, }: ListColumnProps): import("react").JSX.Element;
+export declare function ListColumn({ list, cards, labelMap, memberMap, isLoadingCards, isCreatingCard, activeIndex, activeCount, canMutate, isUpdating, isDeleting, isReordering, onUpdateList, onDeleteList, onCreateCard, onOpenCard, onMoveLeft, onMoveRight, onDragStartList, onDropOnList, onDragStartCard, onDragEndCard, onDropOnCard, }: ListColumnProps): import("react").JSX.Element;
 //# sourceMappingURL=ListColumn.d.ts.map
