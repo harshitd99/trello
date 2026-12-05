@@ -10,6 +10,7 @@ export {
 export { AddMemberForm } from './components/AddMemberForm';
 export type { AddMemberFormProps } from './components/AddMemberForm';
 export { OrganizationMembersPanel } from './components/OrganizationMembersPanel';
+export { MembersPage } from './pages/MembersPage';
 export {
   useOrganizationMembers,
   type UseOrganizationMembersOptions,

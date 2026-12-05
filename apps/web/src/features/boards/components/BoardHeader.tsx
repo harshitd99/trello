@@ -1,5 +1,7 @@
 import type { BoardPresenceUser } from '@trello/types';
-import { Button } from '../../../components';
+import { ChevronRight, UserPlus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Badge, Button } from '../../../components';
 import { BoardPresenceBar, type RealtimeConnectionStatus } from '../../realtime';
 import type { BoardSummary } from '../types';
 
@@ -25,19 +27,23 @@ export function BoardHeader({
   onlineUsers = [],
 }: BoardHeaderProps) {
   return (
-    <header className="surface-card board-header" aria-label="Board header">
+    <header className="board-header" aria-label="Board header">
       <div className="board-header__top">
         <div className="board-header__identity">
-          {organizationName ? (
-            <span className="dashboard-hero__eyebrow">{organizationName}</span>
-          ) : (
-            <span className="dashboard-hero__eyebrow">Board Workspace</span>
-          )}
+          <div className="board-header__breadcrumb">
+            <Link to={`/workspaces/${board.organizationId}`}>
+              {organizationName ?? 'Workspace'}
+            </Link>
+            <ChevronRight size={13} aria-hidden="true" />
+            <span>{board.name}</span>
+          </div>
+
           <div className="board-header__title-row">
             <h1 className="board-header__title">{board.name}</h1>
-            <span className={`role-badge role-badge--${board.role}`}>{board.role}</span>
-            {board.isArchived ? <span className="board-archived-badge">Archived</span> : null}
+            <Badge variant={board.role === 'admin' ? 'primary' : 'neutral'}>{board.role}</Badge>
+            {board.isArchived ? <Badge variant="warning">Archived</Badge> : null}
           </div>
+
           {board.description ? (
             <p className="board-header__description">{board.description}</p>
           ) : (
@@ -45,6 +51,7 @@ export function BoardHeader({
               No board description provided.
             </p>
           )}
+
           <BoardPresenceBar connectionStatus={connectionStatus} users={onlineUsers} />
         </div>
 
@@ -61,7 +68,8 @@ export function BoardHeader({
             variant={activeTab === 'members' ? 'primary' : 'secondary'}
             onClick={() => onSelectTab('members')}
           >
-            Board members
+            <UserPlus size={14} aria-hidden="true" />
+            <span>Board members</span>
           </Button>
           <Button
             size="sm"

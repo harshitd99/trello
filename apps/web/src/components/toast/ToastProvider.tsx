@@ -1,3 +1,4 @@
+import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ToastContext,
@@ -79,6 +80,15 @@ export function ToastProvider({ children, defaultDurationMs = 4500 }: ToastProvi
               className={`toast toast--${toast.variant}`}
               role={toast.variant === 'error' ? 'alert' : 'status'}
             >
+              <span className="toast__icon" aria-hidden="true">
+                {toast.variant === 'error' ? (
+                  <XCircle size={18} />
+                ) : toast.variant === 'success' ? (
+                  <CheckCircle2 size={18} />
+                ) : (
+                  <Info size={18} />
+                )}
+              </span>
               <div className="toast__body">
                 <strong className="toast__title">{toast.title}</strong>
                 {toast.message ? <p className="toast__message">{toast.message}</p> : null}
@@ -89,7 +99,7 @@ export function ToastProvider({ children, defaultDurationMs = 4500 }: ToastProvi
                 aria-label={`Dismiss ${toast.title}`}
                 onClick={() => dismissToast(toast.id)}
               >
-                ×
+                <X size={15} aria-hidden="true" />
               </button>
             </div>
           ))}

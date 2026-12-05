@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { Calendar, MessageSquare, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { BoardRole, Label, List } from '@trello/types';
-import { Alert, Button, Input, Spinner } from '../../../components';
+import { Alert, AvatarGroup, Badge, Button, Dialog, Input, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
 import { ActivityFeed } from '../../activity';
 import { CardCommentsSection } from '../../comments';
@@ -95,16 +96,6 @@ export function CardDetailModal({
     activeCard.position,
   ]);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
   const busy = isUpdating || isMoving || isDeleting;
 
   const targetListCards = cardsByList.get(targetListId) ?? [];
@@ -197,111 +188,145 @@ export function CardDetailModal({
   };
 
   const positionOptions = Array.from({ length: maxPosition + 1 }, (_, index) => index);
+  const currentListName = lists.find((l) => l.id === activeCard.listId)?.name;
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <section
-        className="surface-card modal-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="card-detail-title"
-      >
-        <div className="modal-dialog__header">
-          <div>
-            <span className="dashboard-hero__eyebrow">Card Details</span>
-            <h2 id="card-detail-title" className="section-heading">
-              {activeCard.title}
-            </h2>
-          </div>
-          <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close card dialog">
-            Close
-          </Button>
+    <Dialog open onClose={onClose} titleId="card-detail-title" size="xl" mobileSheet>
+      <div className="modal-dialog__header">
+        <div>
+          <span className="dashboard-hero__eyebrow">
+            {currentListName ? `In list: ${currentListName}` : 'Card Details'}
+          </span>
+          <h2 id="card-detail-title" className="section-heading">
+            {activeCard.title}
+          </h2>
         </div>
+        <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close card dialog">
+          <X size={16} aria-hidden="true" />
+          <span>Close</span>
+        </Button>
+      </div>
 
-        {detailQuery.isLoading ? (
-          <div className="org-list__status" role="status">
-            <Spinner size="sm" label="Loading card details" />
-            <span>Loading card details...</span>
-          </div>
+      <div className="card-modal-meta-strip">
+        {activeCard.isArchived ? <Badge variant="warning">Archived</Badge> : null}
+        {dueDate ? (
+          <Badge variant="info">
+            <Calendar size={12} aria-hidden="true" />
+            <span>Due {dueDate}</span>
+          </Badge>
         ) : null}
-
-        {detailQuery.isError ? (
-          <Alert variant="error">
-            {detailQuery.error?.message ?? 'Failed to load latest card details.'}
-          </Alert>
+        {detailQuery.data ? (
+          <Badge variant="neutral">
+            <MessageSquare size={12} aria-hidden="true" />
+            <span>
+              {detailQuery.data.commentCount === 1
+                ? '1 comment'
+                : `${detailQuery.data.commentCount} comments`}
+            </span>
+          </Badge>
         ) : null}
-
-        {actionError ? (
-          <div className="card-modal__error-box">
-            <Alert variant="error">{actionError}</Alert>
-            {conflictDetected && onRefetchBoardCards ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setActionError(null);
-                  setConflictDetected(false);
-                  void onRefetchBoardCards();
-                  void detailQuery.refetch();
-                }}
-              >
-                Refresh cards
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-
-        <form className="org-form" onSubmit={(e) => void handleSaveDetails(e)} noValidate>
-          <Input
-            id="card-detail-title-input"
-            name="title"
-            label="Title"
-            value={title}
-            disabled={!canMutate || busy}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              setFieldErrors((prev) => ({ ...prev, title: undefined }));
-              setActionError(null);
-            }}
-            error={fieldErrors.title}
-            required
+        {detailQuery.data && detailQuery.data.assignees.length > 0 ? (
+          <AvatarGroup
+            items={detailQuery.data.assignees.map((u) => ({ id: u.id, name: u.name }))}
+            max={4}
+            size="xs"
           />
+        ) : null}
+      </div>
 
-          <div className="field">
-            <label className="field__label" htmlFor="card-detail-description">
-              Description
-            </label>
-            <textarea
-              id="card-detail-description"
-              name="description"
-              className={`field__input field__textarea ${
-                fieldErrors.description ? 'field__input--error' : ''
-              }`}
-              rows={4}
-              placeholder="Add a more detailed description..."
-              value={description}
+      {detailQuery.isLoading ? (
+        <div className="org-list__status" role="status">
+          <Spinner size="sm" label="Loading card details" />
+          <span>Loading card details...</span>
+        </div>
+      ) : null}
+
+      {detailQuery.isError ? (
+        <Alert variant="error">
+          {detailQuery.error?.message ?? 'Failed to load latest card details.'}
+        </Alert>
+      ) : null}
+
+      {actionError ? (
+        <div className="card-modal__error-box">
+          <Alert variant="error">{actionError}</Alert>
+          {conflictDetected && onRefetchBoardCards ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setActionError(null);
+                setConflictDetected(false);
+                void onRefetchBoardCards();
+                void detailQuery.refetch();
+              }}
+            >
+              Refresh cards
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="card-modal-grid">
+        <div className="card-modal-main">
+          <form className="org-form" onSubmit={(e) => void handleSaveDetails(e)} noValidate>
+            <Input
+              id="card-detail-title-input"
+              name="title"
+              label="Title"
+              value={title}
               disabled={!canMutate || busy}
               onChange={(e) => {
-                setDescription(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, description: undefined }));
+                setTitle(e.target.value);
+                setFieldErrors((prev) => ({ ...prev, title: undefined }));
                 setActionError(null);
               }}
+              error={fieldErrors.title}
+              required
             />
-            {fieldErrors.description ? (
-              <p className="field__error" role="alert">
-                {fieldErrors.description}
-              </p>
-            ) : null}
-          </div>
 
+            <div className="field">
+              <label className="field__label" htmlFor="card-detail-description">
+                Description
+              </label>
+              <textarea
+                id="card-detail-description"
+                name="description"
+                className={`field__input field__textarea ${
+                  fieldErrors.description ? 'field__input--error' : ''
+                }`}
+                rows={4}
+                placeholder="Add a more detailed description..."
+                value={description}
+                disabled={!canMutate || busy}
+                onChange={(e) => {
+                  setDescription(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, description: undefined }));
+                  setActionError(null);
+                }}
+              />
+              {fieldErrors.description ? (
+                <p className="field__error" role="alert">
+                  {fieldErrors.description}
+                </p>
+              ) : null}
+            </div>
+
+            {canMutate ? (
+              <div className="org-form__actions">
+                <Button type="submit" size="sm" isLoading={isUpdating} loadingText="Saving...">
+                  Save changes
+                </Button>
+              </div>
+            ) : null}
+          </form>
+
+          <CardCommentsSection cardId={activeCard.id} boardRole={boardRole} canMutate={canMutate} />
+
+          <ActivityFeed scope="card" targetId={activeCard.id} title="Card activity" compact />
+        </div>
+
+        <aside className="card-modal-aside" aria-label="Card properties and actions">
           <Input
             id="card-detail-due-date"
             name="dueDate"
@@ -325,38 +350,24 @@ export function CardDetailModal({
             onChange={setAssigneeIds}
           />
 
-          {canMutate ? (
-            <div className="org-form__actions">
-              <Button type="submit" size="sm" isLoading={isUpdating} loadingText="Saving...">
-                Save changes
-              </Button>
-            </div>
+          {onAssignLabel && onRemoveLabel ? (
+            <CardLabelPicker
+              cardId={activeCard.id}
+              selectedLabelIds={activeCard.labelIds}
+              boardLabels={boardLabels}
+              canMutate={canMutate}
+              togglingLabelId={togglingLabelId}
+              onAssignLabel={onAssignLabel}
+              onRemoveLabel={onRemoveLabel}
+              onAfterChange={async () => {
+                await detailQuery.refetch();
+              }}
+            />
           ) : null}
-        </form>
 
-        {onAssignLabel && onRemoveLabel ? (
-          <CardLabelPicker
-            cardId={activeCard.id}
-            selectedLabelIds={activeCard.labelIds}
-            boardLabels={boardLabels}
-            canMutate={canMutate}
-            togglingLabelId={togglingLabelId}
-            onAssignLabel={onAssignLabel}
-            onRemoveLabel={onRemoveLabel}
-            onAfterChange={async () => {
-              await detailQuery.refetch();
-            }}
-          />
-        ) : null}
-
-        <CardCommentsSection cardId={activeCard.id} boardRole={boardRole} canMutate={canMutate} />
-
-        <ActivityFeed scope="card" targetId={activeCard.id} title="Card activity" compact />
-
-        {canMutate ? (
-          <div className="card-modal__section">
-            <h3 className="card-modal__subheading">Move card</h3>
-            <div className="card-move-controls">
+          {canMutate ? (
+            <div className="card-modal__section">
+              <h3 className="card-modal__subheading">Move card</h3>
               <div className="field">
                 <label className="field__label" htmlFor="card-move-list">
                   Target list
@@ -413,54 +424,54 @@ export function CardDetailModal({
                 Move card
               </Button>
             </div>
-          </div>
-        ) : null}
+          ) : null}
 
-        {canMutate ? (
-          <div className="card-modal__footer">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={busy}
-              onClick={() => void handleToggleArchive()}
-            >
-              {activeCard.isArchived ? 'Restore card' : 'Archive card'}
-            </Button>
-
-            {!confirmDelete ? (
+          {canMutate ? (
+            <div className="card-modal__section">
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
-                className="btn--danger-text"
                 disabled={busy}
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => void handleToggleArchive()}
               >
-                Delete card
+                {activeCard.isArchived ? 'Restore card' : 'Archive card'}
               </Button>
-            ) : (
-              <div className="member-row__confirm">
+
+              {!confirmDelete ? (
                 <Button
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
-                  disabled={isDeleting}
-                  onClick={() => setConfirmDelete(false)}
+                  className="btn--danger-text"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(true)}
                 >
-                  Cancel
+                  Delete card
                 </Button>
-                <Button
-                  size="sm"
-                  className="btn--danger"
-                  isLoading={isDeleting}
-                  loadingText="Deleting..."
-                  onClick={() => void handleDelete()}
-                >
-                  Confirm delete
-                </Button>
-              </div>
-            )}
-          </div>
-        ) : null}
-      </section>
-    </div>
+              ) : (
+                <div className="member-row__confirm">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={isDeleting}
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="btn--danger"
+                    isLoading={isDeleting}
+                    loadingText="Deleting..."
+                    onClick={() => void handleDelete()}
+                  >
+                    Confirm delete
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </aside>
+      </div>
+    </Dialog>
   );
 }

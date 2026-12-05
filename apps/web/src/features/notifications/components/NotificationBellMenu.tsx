@@ -145,7 +145,11 @@ export function NotificationBellMenu() {
                     <div className="comment-item__actions">
                       {item.boardId ? (
                         <Link
-                          to={`/boards/${item.boardId}`}
+                          to={
+                            item.cardId
+                              ? `/boards/${item.boardId}?cardId=${encodeURIComponent(item.cardId)}`
+                              : `/boards/${item.boardId}`
+                          }
                           className="btn btn--ghost btn--sm"
                           onClick={() => setIsOpen(false)}
                         >

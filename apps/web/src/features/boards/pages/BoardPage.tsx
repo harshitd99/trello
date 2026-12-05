@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Button, FullPageLoader } from '../../../components';
 import { ActivityFeed } from '../../activity';
 import { BoardListsCanvas } from '../../lists';
@@ -14,9 +14,11 @@ import { canUpdateBoard } from '../utils/validation';
 
 export function BoardPage() {
   const { boardId } = useParams<{ boardId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { organizations, selectOrganization } = useOrganizations();
   const [activeTab, setActiveTab] = useState<BoardWorkspaceTab>('overview');
+  const deepLinkedCardId = searchParams.get('cardId');
 
   const {
     board,
@@ -56,6 +58,14 @@ export function BoardPage() {
       setActiveTab('overview');
     }
   }, [activeTab, canManageSettings]);
+
+  const handleClearDeepLinkCard = () => {
+    if (searchParams.has('cardId')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('cardId');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   if (isLoading) {
     return <FullPageLoader label="Loading board..." />;
@@ -108,6 +118,8 @@ export function BoardPage() {
             organizationId={board.organizationId}
             boardRole={board.role}
             organizationRole={parentOrg?.role}
+            initialCardId={deepLinkedCardId}
+            onClearInitialCardId={handleClearDeepLinkCard}
           />
         ) : null}
 

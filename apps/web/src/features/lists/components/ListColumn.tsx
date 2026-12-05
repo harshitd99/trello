@@ -1,5 +1,7 @@
+import { useDroppable } from '@dnd-kit/core';
+import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import type { Label, UserSummary } from '@trello/types';
 import { useEffect, useState, type DragEvent, type FormEvent } from 'react';
-import type { Label } from '@trello/types';
 import { Alert, Button, Input, Spinner } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
 import { CardItem, CreateCardForm, type Card, type CreateCardInput } from '../../cards';
@@ -10,6 +12,7 @@ export interface ListColumnProps {
   list: List;
   cards?: readonly Card[];
   labelMap?: ReadonlyMap<string, Label>;
+  memberMap?: ReadonlyMap<string, UserSummary>;
   isLoadingCards?: boolean;
   isCreatingCard?: boolean;
   activeIndex: number;
@@ -35,6 +38,7 @@ export function ListColumn({
   list,
   cards = [],
   labelMap,
+  memberMap,
   isLoadingCards = false,
   isCreatingCard = false,
   activeIndex,
@@ -62,6 +66,11 @@ export function ListColumn({
   const [showAddCard, setShowAddCard] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+
+  const { setNodeRef: setDroppableRef, isOver: isDndOver } = useDroppable({
+    id: `list:${list.id}`,
+    data: { type: 'list', listId: list.id },
+  });
 
   useEffect(() => {
     setDraftName(list.name);
@@ -166,8 +175,9 @@ export function ListColumn({
 
   return (
     <article
+      ref={setDroppableRef}
       className={`list-column ${list.isArchived ? 'list-column--archived' : ''} ${
-        isDragOver ? 'list-column--drag-over' : ''
+        isDragOver || isDndOver ? 'list-column--drag-over' : ''
       }`}
       aria-label={`List ${list.name}`}
       draggable={canDrag}
@@ -215,7 +225,12 @@ export function ListColumn({
           </form>
         ) : (
           <div className="list-column__title-row">
-            <h3 className="list-column__title">{list.name}</h3>
+            <div className="list-column__title-group">
+              <h3 className="list-column__title">{list.name}</h3>
+              <span className="list-column__count" aria-label={`${cards.length} cards`}>
+                {cards.length}
+              </span>
+            </div>
             {list.isArchived ? <span className="board-archived-badge">Archived</span> : null}
           </div>
         )}
@@ -224,30 +239,33 @@ export function ListColumn({
       {actionError ? <Alert variant="error">{actionError}</Alert> : null}
 
       <div className="list-column__body">
-        {isLoadingCards && cards.length === 0 ? (
-          <div className="org-list__status" role="status">
-            <Spinner size="sm" label="Loading cards" />
-            <span>Loading cards...</span>
-          </div>
-        ) : cards.length === 0 ? (
-          <p className="list-column__placeholder">No cards in this list.</p>
-        ) : (
-          <div className="card-list" role="list" aria-label={`Cards in ${list.name}`}>
-            {cards.map((card) => (
-              <div key={card.id} role="listitem">
-                <CardItem
-                  card={card}
-                  labelMap={labelMap}
-                  canDrag={canDrag && !card.isArchived}
-                  onOpen={(selected) => onOpenCard?.(selected)}
-                  onDragStartCard={onDragStartCard}
-                  onDragEndCard={onDragEndCard}
-                  onDropOnCard={onDropOnCard}
-                />
-              </div>
-            ))}
-          </div>
-        )}
+        <SortableContext items={cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
+          {isLoadingCards && cards.length === 0 ? (
+            <div className="org-list__status" role="status">
+              <Spinner size="sm" label="Loading cards" />
+              <span>Loading cards...</span>
+            </div>
+          ) : cards.length === 0 ? (
+            <p className="list-column__placeholder">No cards in this list.</p>
+          ) : (
+            <div className="card-list" role="list" aria-label={`Cards in ${list.name}`}>
+              {cards.map((card) => (
+                <div key={card.id} role="listitem">
+                  <CardItem
+                    card={card}
+                    labelMap={labelMap}
+                    memberMap={memberMap}
+                    canDrag={canDrag && !card.isArchived}
+                    onOpen={(selected) => onOpenCard?.(selected)}
+                    onDragStartCard={onDragStartCard}
+                    onDragEndCard={onDragEndCard}
+                    onDropOnCard={onDropOnCard}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+        </SortableContext>
 
         {canMutate && !list.isArchived && onCreateCard ? (
           showAddCard ? (

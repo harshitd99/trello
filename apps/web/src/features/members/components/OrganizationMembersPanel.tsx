@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Alert, Button, Spinner } from '../../../components';
+import { ORGANIZATION_ROLES } from '@trello/types';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Avatar, Button, SearchInput, Spinner, Tabs } from '../../../components';
 import { ApiClientError } from '../../../utils/apiError';
 import { useAuth } from '../../auth';
 import { useOrganizations } from '../../organizations';
 import { useOrganizationMembers } from '../hooks/useOrganizationMembers';
-import type { AssignableOrganizationRole, OrganizationMemberDto } from '../types';
+import type { AssignableOrganizationRole, OrganizationMemberDto, OrganizationRole } from '../types';
 import {
   canManageOrganizationMember,
   getAssignableMemberRoles,
@@ -18,7 +19,13 @@ const ROLE_LABELS: Readonly<Record<AssignableOrganizationRole, string>> = {
   viewer: 'Viewer',
 };
 
-export function OrganizationMembersPanel() {
+type RoleFilter = 'all' | OrganizationRole;
+
+export interface OrganizationMembersPanelProps {
+  enableFilters?: boolean;
+}
+
+export function OrganizationMembersPanel({ enableFilters = false }: OrganizationMembersPanelProps) {
   const { user } = useAuth();
   const { selectedOrganization } = useOrganizations();
   const {
@@ -43,6 +50,8 @@ export function OrganizationMembersPanel() {
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
 
   useEffect(() => {
     setShowAddForm(false);
@@ -50,7 +59,26 @@ export function OrganizationMembersPanel() {
     setConfirmRemoveId(null);
     setActionSuccess(null);
     setActionError(null);
+    setSearchQuery('');
+    setRoleFilter('all');
   }, [selectedOrganization?.id]);
+
+  const filteredMembers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return members.filter((member) => {
+      if (roleFilter !== 'all' && member.role !== roleFilter) {
+        return false;
+      }
+      if (!q) {
+        return true;
+      }
+      return (
+        member.user.name.toLowerCase().includes(q) ||
+        member.user.email.toLowerCase().includes(q) ||
+        member.user.username.toLowerCase().includes(q)
+      );
+    });
+  }, [members, roleFilter, searchQuery]);
 
   if (!selectedOrganization || !user) {
     return null;
@@ -132,6 +160,34 @@ export function OrganizationMembersPanel() {
         ) : null}
       </div>
 
+      {enableFilters ? (
+        <div className="page-stack" style={{ gap: '0.75rem' }}>
+          <SearchInput
+            id="members-page-search"
+            label="Search members"
+            hideLabel
+            placeholder="Filter loaded members by name, username, or email..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onClear={() => setSearchQuery('')}
+          />
+          <Tabs<RoleFilter>
+            variant="pills"
+            ariaLabel="Filter members by role"
+            activeTab={roleFilter}
+            onChange={setRoleFilter}
+            items={[
+              { id: 'all', label: 'All', count: members.length },
+              ...ORGANIZATION_ROLES.map((role) => ({
+                id: role,
+                label: role.charAt(0).toUpperCase() + role.slice(1),
+                count: members.filter((m) => m.role === role).length,
+              })),
+            ]}
+          />
+        </div>
+      ) : null}
+
       {actionSuccess ? <Alert variant="success">{actionSuccess}</Alert> : null}
       {actionError ? <Alert variant="error">{actionError}</Alert> : null}
 
@@ -163,17 +219,19 @@ export function OrganizationMembersPanel() {
             Try again
           </Button>
         </div>
-      ) : members.length === 0 ? (
+      ) : filteredMembers.length === 0 ? (
         <div className="org-empty">
           <p className="org-empty__title">No members found</p>
           <p className="org-empty__subtitle">
-            Members assigned to this organization will appear here.
+            {members.length > 0
+              ? 'No members on this page match your current search or role filter.'
+              : 'Members assigned to this organization will appear here.'}
           </p>
         </div>
       ) : (
         <>
           <ul className="member-list" aria-label="Organization members">
-            {members.map((member) => {
+            {filteredMembers.map((member) => {
               const isSelf = member.userId === user.id;
               const canManage = canManageOrganizationMember({
                 actorRole: selectedOrganization.role,
@@ -190,15 +248,22 @@ export function OrganizationMembersPanel() {
 
               return (
                 <li key={member.id} className="member-row">
-                  <div className="member-row__identity">
-                    <div className="member-row__title">
-                      <span className="member-row__name">{member.user.name}</span>
-                      {isSelf ? <span className="member-row__you">You</span> : null}
-                      <span className={`role-badge role-badge--${member.role}`}>{member.role}</span>
+                  <div
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}
+                  >
+                    <Avatar name={member.user.name} seed={member.userId} size="sm" />
+                    <div className="member-row__identity">
+                      <div className="member-row__title">
+                        <span className="member-row__name">{member.user.name}</span>
+                        {isSelf ? <span className="member-row__you">You</span> : null}
+                        <span className={`role-badge role-badge--${member.role}`}>
+                          {member.role}
+                        </span>
+                      </div>
+                      <p className="member-row__meta">
+                        @{member.user.username} · {member.user.email}
+                      </p>
                     </div>
-                    <p className="member-row__meta">
-                      @{member.user.username} · {member.user.email}
-                    </p>
                   </div>
 
                   {canManage ? (
