@@ -1,0 +1,48 @@
+digraph SystemArchitecture {
+  rankdir=TB;
+
+  graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", pad="0.25", nodesep="0.45", ranksep="0.55", splines=polyline];
+  node  [fontname="DejaVu Sans", fontsize=10, style="filled,rounded", shape=box, color="#334155", fillcolor="#F8FAFC", penwidth=1.2, margin="0.16,0.10"];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#475569", penwidth=1.1, arrowsize=0.75];
+
+  subgraph cluster_client {
+    label="Client Tier (@trello/web — React 19 + TypeScript + Vite 7)";
+    style="rounded,filled"; fillcolor="#EFF6FF"; color="#2563EB"; fontsize=11;
+    web_ui [label="Feature Slices & UI\n(Auth, Orgs, Boards, Lists, Cards,\nComments, Labels, Activity, Notifications)", fillcolor="#FFFFFF", color="#1D4ED8"];
+    web_state [label="Client State & Transport\nTanStack Query v5 | Axios (401 Refresh)\nSocket.IO Client | @dnd-kit", fillcolor="#FFFFFF", color="#1D4ED8"];
+    web_ui -> web_state;
+  }
+
+  subgraph cluster_shared {
+    label="Shared Monorepo Packages (pnpm Workspaces)";
+    style="rounded,filled"; fillcolor="#F0FDF4"; color="#16A34A"; fontsize=11;
+    pkg_types [label="@trello/types\nDomain DTOs & Socket Contracts", fillcolor="#FFFFFF", color="#15803D"];
+    pkg_val [label="@trello/validation\nShared Zod v4 Schemas", fillcolor="#FFFFFF", color="#15803D"];
+    pkg_cfg [label="@trello/config\nEnv, Mongo URI, SSRF Validator", fillcolor="#FFFFFF", color="#15803D"];
+  }
+
+  nginx [label="Nginx 1.27 Reverse Proxy (Docker)\nTLS 1.2/1.3 | CSP & HSTS | /api/v1/ | /socket.io/ | /", fillcolor="#FEF3C7", color="#D97706"];
+
+  subgraph cluster_api {
+    label="Backend Modular Monolith (@trello/api — Express 5 + Node 22 + TypeScript)";
+    style="rounded,filled"; fillcolor="#F8FAFC"; color="#334155"; fontsize=11;
+    mw [label="HTTP Middleware Pipeline\nRequest ID -> Metrics -> Pino -> Helmet -> CORS -> Rate Limit -> Zod", fillcolor="#FFFFFF"];
+    authz [label="Centralized Security\nJWT Auth + RBAC Matrices + 6 Resource Policies + WeakSet Context", fillcolor="#EEF2FF", color="#4F46E5"];
+    modules [label="11 Feature Modules\nusers | auth | organizations | members | boards\nlists | cards | comments | labels | activity | notifications", fillcolor="#FFFFFF"];
+    rt [label="Realtime Subsystem\nSocket.IO Server | Room AuthZ\nBoardPresenceRegistry | RealtimeGateway", fillcolor="#F3E8FF", color="#7C3AED"];
+    obs [label="Observability & Transactions\nPrometheus /metrics | StructuredErrorTracker\nrunWithOptionalTransaction (ACID / Fallback)", fillcolor="#ECFDF5", color="#059669"];
+    mw -> authz -> modules;
+    modules -> rt [label="Domain Events"];
+    modules -> obs [style=dashed];
+  }
+
+  mongo [label="MongoDB 8 (Mongoose 8 ODM)\n12 Collections + Unique/Compound/TTL Indexes", shape=cylinder, fillcolor="#FEF2F2", color="#DC2626"];
+
+  web_state -> nginx [label="HTTPS / WSS"];
+  nginx -> mw [label="/api/v1/*"];
+  nginx -> rt [label="/socket.io/*"];
+  modules -> mongo [label="Mongoose Repositories"];
+  pkg_types -> web_state [style=dashed, color="#16A34A"];
+  pkg_val -> mw [style=dashed, color="#16A34A"];
+  pkg_cfg -> obs [style=dashed, color="#16A34A"];
+}

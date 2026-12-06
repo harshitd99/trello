@@ -1,0 +1,81 @@
+digraph ERDiagram {
+  rankdir=LR;
+  graph [fontname="DejaVu Sans", fontsize=10, bgcolor="white", pad="0.2", nodesep="0.40", ranksep="0.65", splines=polyline];
+  node  [fontname="DejaVu Sans", fontsize=9, shape=plain];
+  edge  [fontname="DejaVu Sans", fontsize=8, color="#475569", arrowsize=0.7];
+
+  User [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#2563EB" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#DBEAFE"><B>User</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>username : String (unique)<BR ALIGN="LEFT"/>email : String (unique)<BR ALIGN="LEFT"/>name : String<BR ALIGN="LEFT"/>passwordHash : String (select:false)<BR ALIGN="LEFT"/>status, globalRole : Enum</TD></TR>
+  </TABLE>>];
+
+  RefreshToken [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#DC2626" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#FEE2E2"><B>RefreshToken</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>userId : ObjectId (FK)<BR ALIGN="LEFT"/>tokenHash : String (unique)<BR ALIGN="LEFT"/>familyId : String<BR ALIGN="LEFT"/>expiresAt : Date (TTL=0)<BR ALIGN="LEFT"/>revokedAt, revokedReason</TD></TR>
+  </TABLE>>];
+
+  Organization [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#16A34A" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#DCFCE7"><B>Organization</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>name : String<BR ALIGN="LEFT"/>slug : String (unique)<BR ALIGN="LEFT"/>description : String<BR ALIGN="LEFT"/>ownerId : ObjectId (FK)</TD></TR>
+  </TABLE>>];
+
+  OrgMember [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#4F46E5" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#E0E7FF"><B>OrganizationMembership</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>organizationId : ObjectId (FK)<BR ALIGN="LEFT"/>userId : ObjectId (FK)<BR ALIGN="LEFT"/>role : owner|admin|member|viewer<BR ALIGN="LEFT"/>unique(organizationId, userId)</TD></TR>
+  </TABLE>>];
+
+  Board [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#16A34A" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#DCFCE7"><B>Board</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>organizationId : ObjectId (FK)<BR ALIGN="LEFT"/>name, description : String<BR ALIGN="LEFT"/>createdById : ObjectId (FK)<BR ALIGN="LEFT"/>isArchived : Boolean</TD></TR>
+  </TABLE>>];
+
+  BoardMember [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#4F46E5" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#E0E7FF"><B>BoardMembership</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>boardId, organizationId (FK)<BR ALIGN="LEFT"/>userId : ObjectId (FK)<BR ALIGN="LEFT"/>role : admin|member|viewer<BR ALIGN="LEFT"/>unique(boardId, userId)</TD></TR>
+  </TABLE>>];
+
+  List [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#D97706" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#FEF3C7"><B>List</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>boardId, organizationId (FK)<BR ALIGN="LEFT"/>name : String<BR ALIGN="LEFT"/>position : Int &gt;= 0<BR ALIGN="LEFT"/>isArchived : Boolean<BR ALIGN="LEFT"/>unique(boardId, position)</TD></TR>
+  </TABLE>>];
+
+  Card [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#D97706" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#FEF3C7"><B>Card</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>listId, boardId, organizationId (FK)<BR ALIGN="LEFT"/>title, description : String<BR ALIGN="LEFT"/>position : Int (unique/listId)<BR ALIGN="LEFT"/>assigneeIds[], labelIds[]<BR ALIGN="LEFT"/>dueDate, isArchived, createdById</TD></TR>
+  </TABLE>>];
+
+  Comment [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#475569" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#F1F5F9"><B>Comment</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>cardId, listId, boardId, orgId (FK)<BR ALIGN="LEFT"/>authorId : ObjectId (FK)<BR ALIGN="LEFT"/>content : String (max 2000)<BR ALIGN="LEFT"/>editedAt : Date | null</TD></TR>
+  </TABLE>>];
+
+  Label [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#475569" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#F1F5F9"><B>Label</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>boardId, organizationId (FK)<BR ALIGN="LEFT"/>name, normalizedName : String<BR ALIGN="LEFT"/>color : Hex (#RRGGBB)<BR ALIGN="LEFT"/>unique(boardId, normalizedName)</TD></TR>
+  </TABLE>>];
+
+  Activity [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#7C3AED" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#EDE9FE"><B>Activity</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>organizationId (FK)<BR ALIGN="LEFT"/>boardId, listId, cardId (nullable)<BR ALIGN="LEFT"/>actorId, entityType, entityId<BR ALIGN="LEFT"/>type, summary, metadata</TD></TR>
+  </TABLE>>];
+
+  Notification [label=<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#7C3AED" BGCOLOR="#FFFFFF">
+    <TR><TD BGCOLOR="#EDE9FE"><B>Notification</B></TD></TR>
+    <TR><TD ALIGN="LEFT">_id : ObjectId (PK)<BR ALIGN="LEFT"/>recipientId, actorId (FK)<BR ALIGN="LEFT"/>organizationId, boardId, cardId<BR ALIGN="LEFT"/>type, title, message<BR ALIGN="LEFT"/>isRead, readAt</TD></TR>
+  </TABLE>>];
+
+  User -> RefreshToken [label="1:N"];
+  User -> OrgMember [label="1:N"];
+  Organization -> OrgMember [label="1:N"];
+  Organization -> Board [label="1:N"];
+  User -> BoardMember [label="1:N"];
+  Board -> BoardMember [label="1:N"];
+  Board -> List [label="1:N"];
+  Board -> Label [label="1:N"];
+  List -> Card [label="1:N"];
+  Card -> Comment [label="1:N"];
+  Label -> Card [label="M:N"];
+  User -> Card [label="M:N"];
+  Organization -> Activity [label="1:N"];
+  User -> Notification [label="1:N"];
+}

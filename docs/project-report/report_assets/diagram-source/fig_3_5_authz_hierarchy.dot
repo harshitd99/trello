@@ -1,0 +1,35 @@
+digraph AuthzHierarchy {
+  rankdir=TB;
+
+  graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", pad="0.25", nodesep="0.45", ranksep="0.55", splines=polyline];
+  node  [fontname="DejaVu Sans", fontsize=10, style="filled,rounded", shape=box, color="#334155", fillcolor="#F8FAFC", penwidth=1.2, margin="0.16,0.10"];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#475569", penwidth=1.1, arrowsize=0.75];
+
+  subgraph cluster_hier {
+    label="Multi-Tenant Resource & Membership Hierarchy";
+    style="rounded,filled"; fillcolor="#F8FAFC"; color="#334155";
+    user [label="Authenticated Active User\n(req.user)", fillcolor="#EFF6FF", color="#2563EB"];
+    orgm [label="OrganizationMembership\nrole: owner | admin | member | viewer", fillcolor="#EEF2FF", color="#4F46E5"];
+    org [label="Organization (Workspace)", fillcolor="#FFFFFF"];
+    bm [label="BoardMembership\nrole: admin | member | viewer\n(Requires active OrgMembership;\nOrg viewer forced read-only)", fillcolor="#EEF2FF", color="#4F46E5"];
+    board [label="Board", fillcolor="#FFFFFF"];
+    list [label="List (belonging to Board)", fillcolor="#FFFFFF"];
+    card [label="Card (belonging to List & Board)", fillcolor="#FFFFFF"];
+    sub [label="Comment (Author edit / Admin delete)\n& Label (Board-scoped)", fillcolor="#FFFFFF"];
+
+    user -> orgm -> org -> board -> list -> card -> sub;
+    user -> bm -> board;
+  }
+
+  subgraph cluster_pipe {
+    label="Deny-by-Default Server Authorization Pipeline";
+    style="rounded,filled"; fillcolor="#FEF3C7"; color="#D97706";
+    mw [label="Authorization Middleware\n(authorizeOrganization / Board / List / Card / Comment)", fillcolor="#FFFFFF"];
+    svc [label="AuthorizationService\nLoads Resource + Memberships from DB", fillcolor="#FFFFFF"];
+    pol [label="Pure Policy Evaluators (6)\nCheck Role Matrix + Hierarchy IDs + Ownership", fillcolor="#FFFFFF"];
+    ctx [label="Mints Frozen AuthorizedContext\nRegistered in Private WeakSet", fillcolor="#DCFCE7", color="#15803D"];
+    guard [label="Domain Service Guard\nassertAuthorizedContext(ctx, expectedIds)", fillcolor="#ECFDF5", color="#059669"];
+
+    mw -> svc -> pol -> ctx -> guard;
+  }
+}

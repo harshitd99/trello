@@ -1,0 +1,28 @@
+digraph RealtimeFlow {
+  rankdir=TB;
+
+  graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", pad="0.25", nodesep="0.45", ranksep="0.55", splines=polyline];
+  node  [fontname="DejaVu Sans", fontsize=10, style="filled,rounded", shape=box, color="#334155", fillcolor="#F8FAFC", penwidth=1.2, margin="0.16,0.10"];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#475569", penwidth=1.1, arrowsize=0.75];
+
+  { rank=same; c1; c2; }
+  { rank=same; authz; pres; }
+  c1 [label="Client A Browser\n(SocketProvider)", fillcolor="#EFF6FF", color="#2563EB"];
+  c2 [label="Client B Browser\n(SocketProvider)", fillcolor="#EFF6FF", color="#2563EB"];
+  sio [label="Socket.IO Server\n(createRealtimeServer)\nJWT Handshake + 60/10s Limiter", fillcolor="#F3E8FF", color="#7C3AED"];
+  authz [label="AuthorizationService\nboard:join -> BOARD_READ\norg:join -> ORGANIZATION_READ", fillcolor="#EEF2FF", color="#4F46E5"];
+  pres [label="BoardPresenceRegistry\n(In-Memory Online/Away Users)", fillcolor="#FEF3C7", color="#D97706"];
+  rest [label="REST Mutation Endpoint\n(e.g. PATCH /cards/:id/move)", fillcolor="#ECFDF5", color="#059669"];
+  gw [label="Domain Event Handler &\nRealtimeGateway.publish()", fillcolor="#FFFFFF"];
+  rooms [label="Authorized Socket Rooms\nboard:$boardId (domain & board activity)\norganization:$orgId (org activity)\nuser:$userId (notifications & evictions)", fillcolor="#F8FAFC"];
+
+  c1 -> sio [label="1a. Handshake JWT"];
+  c2 -> sio [label="1b. Handshake JWT"];
+  sio -> authz [label="2. Room AuthZ"];
+  sio -> pres [label="3. Register presence\n(presence:state / joined)"];
+  c1 -> rest [label="4. HTTP Mutation\n(Bearer JWT)"];
+  rest -> gw [label="5. Record Activity +\nNotifications"];
+  gw -> rooms [label="6. Broadcast typed event"];
+  rooms -> c1 [label="Self-echo skipped\nfor cache invalidation", style=dashed];
+  rooms -> c2 [label="7. Patch TanStack Query\ncache + toast"];
+}

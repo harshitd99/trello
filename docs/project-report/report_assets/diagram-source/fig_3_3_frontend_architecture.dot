@@ -1,0 +1,53 @@
+digraph FrontendArchitecture {
+  rankdir=TB;
+
+  graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", pad="0.25", nodesep="0.45", ranksep="0.55", splines=polyline];
+  node  [fontname="DejaVu Sans", fontsize=10, style="filled,rounded", shape=box, color="#334155", fillcolor="#F8FAFC", penwidth=1.2, margin="0.16,0.10"];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#475569", penwidth=1.1, arrowsize=0.75];
+
+  subgraph cluster_providers {
+    label="Application Root & Cross-Cutting Providers (apps/web/src/app/)";
+    style="rounded,filled"; fillcolor="#EFF6FF"; color="#2563EB"; margin=14;
+    eb [label="ErrorBoundary\n(-> /api/v1/telemetry/errors)"];
+    tp [label="ThemeProvider\n(Light / Dark / System + theme-init.js)"];
+    toast [label="ToastProvider"];
+    qp [label="QueryProvider\n(TanStack Query v5, staleTime 60s)"];
+    ap [label="AuthProvider\n(Session restore + login/register/logout)"];
+    sp [label="SocketProvider\n(Room sync + cache patch + reconnect)"];
+    eb -> tp -> toast -> qp -> ap -> sp;
+  }
+
+  subgraph cluster_router {
+    label="Routing & Layout Shell";
+    style="rounded,filled"; fillcolor="#F8FAFC"; color="#475569"; margin=14;
+    pub [label="PublicRoute\n/login, /signup"];
+    prot [label="ProtectedRoute -> AppLayout\n(AppSidebar + AppHeader + Drawer)"];
+    pages [label="Pages (Code-Split Lazy Routes)\n/dashboard | /workspaces/:id | /boards | /boards/:id\n/members | /notifications | /activity | /search | /settings", fillcolor="#FFFFFF"];
+    prot -> pages;
+  }
+
+  subgraph cluster_features {
+    label="Feature Modules (apps/web/src/features/)";
+    style="rounded,filled"; fillcolor="#F0FDF4"; color="#16A34A";
+    f1 [label="auth | organizations | members\nboards | lists (@dnd-kit) | cards", fillcolor="#FFFFFF"];
+    f2 [label="comments | labels | activity\nnotifications | realtime (BoardPresenceBar)", fillcolor="#FFFFFF"];
+  }
+
+  subgraph cluster_services {
+    label="Client Services (apps/web/src/services/)";
+    style="rounded,filled"; fillcolor="#FEF3C7"; color="#D97706";
+    ts [label="tokenStore\n(In-Memory Access JWT)"];
+    ac [label="apiClient (Axios)\nwithCredentials: true\nSingle-Flight 401 Refresh"];
+    sc [label="socket.ts\n(Typed Socket.IO Client)"];
+  }
+
+  sp -> pub;
+  sp -> prot;
+  pages -> f1;
+  pages -> f2;
+  f1 -> ac;
+  f2 -> ac;
+  sp -> sc;
+  ac -> ts;
+  sc -> ts;
+}

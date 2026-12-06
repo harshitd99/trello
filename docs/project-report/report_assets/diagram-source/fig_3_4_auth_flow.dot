@@ -1,0 +1,30 @@
+digraph AuthFlow {
+  rankdir=TB;
+
+  graph [fontname="DejaVu Sans", fontsize=11, bgcolor="white", pad="0.25", nodesep="0.45", ranksep="0.55", splines=polyline];
+  node  [fontname="DejaVu Sans", fontsize=10, style="filled,rounded", shape=box, color="#334155", fillcolor="#F8FAFC", penwidth=1.2, margin="0.16,0.10"];
+  edge  [fontname="DejaVu Sans", fontsize=9, color="#475569", penwidth=1.1, arrowsize=0.75];
+
+  client [label="Browser Client (@trello/web)\ntokenStore (RAM only) + HttpOnly Cookie", fillcolor="#EFF6FF", color="#2563EB"];
+  login [label="POST /api/v1/auth/login or /register\n(Auth Rate Limiter + Zod Validation)", fillcolor="#FFFFFF"];
+  pwd [label="BcryptPasswordService\nhash / compare + dummyVerify (anti-enumeration)", fillcolor="#F8FAFC"];
+  jwt [label="JwtService (HS256)\nAccess JWT (15m) + Refresh JWT (7d, familyId, jti)", fillcolor="#EEF2FF", color="#4F46E5"];
+  db_rt [label="MongoDB RefreshToken Collection\nSHA-256 tokenHash + TTL index (expiresAt)", shape=cylinder, fillcolor="#FEF2F2", color="#DC2626"];
+
+  api_call [label="Protected API Request\nAuthorization: Bearer <accessToken>", fillcolor="#ECFDF5", color="#059669"];
+  expired [label="401 Unauthorized?\nAxios Single-Flight Refresh Queue", fillcolor="#FEF3C7", color="#D97706"];
+  refresh [label="POST /api/v1/auth/refresh\n(HttpOnly Cookie Path=/api/v1/auth, SameSite=Lax)", fillcolor="#FFFFFF"];
+  reuse_chk [label="Token Revoked or Concurrent Reuse?", shape=diamond, fillcolor="#FEE2E2", color="#DC2626"];
+  revoke_fam [label="Revoke Entire familyId\n(revokedReason: reuse_detected) -> 401", fillcolor="#FEE2E2", color="#DC2626"];
+  rotate [label="Atomic Rotate -> New Access + Refresh Pair", fillcolor="#DCFCE7", color="#15803D"];
+
+  client -> login -> pwd -> jwt -> db_rt;
+  jwt -> client [label="JSON accessToken +\nSet-Cookie refreshToken"];
+  client -> api_call -> expired;
+  expired -> refresh [label="Single in-flight\nrefresh promise"];
+  refresh -> reuse_chk;
+  reuse_chk -> revoke_fam [label="Yes"];
+  reuse_chk -> rotate [label="No (valid)"];
+  rotate -> db_rt [label="Mark old rotated,\nstore new hash"];
+  rotate -> client [label="Retry queued HTTP\nrequests"];
+}
