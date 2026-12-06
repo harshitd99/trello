@@ -28,13 +28,16 @@ Configured via `pnpm-workspace.yaml` (`apps/*`, `packages/*`):
 ## Exact Installed Dependencies (Observed in `package.json` Files)
 
 ### Root (`package.json`)
+
 - `eslint` `^9.39.5`, `@eslint/js` `^9.39.5`, `typescript-eslint` `^8.74.0`, `prettier` `^3.10.2`
 
 ### Backend (`apps/api/package.json`)
+
 - Runtime: `express` `^5.3.0`, `mongoose` `^8.24.12`, `socket.io` `^4.8.4`, `jsonwebtoken` `^9.0.3`, `bcrypt` `^6.0.0`, `zod` `^4.6.7`, `helmet` `^8.3.0`, `cors` `^2.8.6`, `express-rate-limit` `^8.7.5`, `pino` `^9.14.0`, `pino-http` `^10.5.0`, `prom-client` `^15.1.3`
 - Dev/Test: `vitest` `^3.2.7`, `supertest` `^7.3.2`, `socket.io-client` `^4.8.4`, `tsx` `^4.23.15`, `typescript` `^5.9.3`
 
 ### Frontend (`apps/web/package.json`)
+
 - Runtime: `react` `^19.3.1`, `react-dom` `^19.3.1`, `react-router-dom` `^7.18.7`, `@tanstack/react-query` `^5.108.5`, `axios` `^1.22.0`, `socket.io-client` `^4.8.4`, `@dnd-kit/core` `^6.3.1`, `@dnd-kit/sortable` `^10.0.0`, `@dnd-kit/utilities` `^3.2.2`, `lucide-react` `^1.88.0`, `@fontsource-variable/inter` `^5.3.0`
 - Dev/Test: `vite` `^7.3.8`, `vitest` `^3.2.7`, `@testing-library/react` `^16.3.3`, `@testing-library/user-event` `^14.6.14`, `@testing-library/jest-dom` `^6.9.1`, `jsdom` `^31.0.1`, `@playwright/test` `^1.65.2`
 

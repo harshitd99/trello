@@ -48,38 +48,38 @@ Finally, I am deeply grateful to my family for their constant support, patience,
 
 ## LIST OF ABBREVIATIONS AND NOMENCLATURE
 
-| Abbreviation | Full Form |
-|---|---|
-| ACID | Atomicity, Consistency, Isolation, Durability |
-| API | Application Programming Interface |
-| CI/CD | Continuous Integration / Continuous Deployment |
-| CORS | Cross-Origin Resource Sharing |
-| CSCW | Computer-Supported Cooperative Work |
-| CSP | Content Security Policy |
-| DnD | Drag and Drop |
-| DTO | Data Transfer Object |
-| E2E | End-to-End |
-| ERD | Entity-Relationship Diagram |
-| GHCR | GitHub Container Registry |
-| HS256 | HMAC using SHA-256 |
-| HSTS | HTTP Strict Transport Security |
-| HTTP / HTTPS | Hypertext Transfer Protocol / Secure |
-| IDOR | Insecure Direct Object Reference |
-| JWT | JSON Web Token |
-| MVC | Model-View-Controller |
-| ODM | Object Document Mapper |
-| OWASP | Open Worldwide Application Security Project |
-| RBAC | Role-Based Access Control |
-| REST | Representational State Transfer |
-| RTL | React Testing Library |
-| SHA-256 | Secure Hash Algorithm 256-bit |
-| SPA | Single-Page Application |
-| SSRF | Server-Side Request Forgery |
-| TLS | Transport Layer Security |
-| TTL | Time-to-Live |
-| UI / UX | User Interface / User Experience |
-| URL | Uniform Resource Locator |
-| WSS | WebSocket Secure |
+| Abbreviation | Full Form                                      |
+| ------------ | ---------------------------------------------- |
+| ACID         | Atomicity, Consistency, Isolation, Durability  |
+| API          | Application Programming Interface              |
+| CI/CD        | Continuous Integration / Continuous Deployment |
+| CORS         | Cross-Origin Resource Sharing                  |
+| CSCW         | Computer-Supported Cooperative Work            |
+| CSP          | Content Security Policy                        |
+| DnD          | Drag and Drop                                  |
+| DTO          | Data Transfer Object                           |
+| E2E          | End-to-End                                     |
+| ERD          | Entity-Relationship Diagram                    |
+| GHCR         | GitHub Container Registry                      |
+| HS256        | HMAC using SHA-256                             |
+| HSTS         | HTTP Strict Transport Security                 |
+| HTTP / HTTPS | Hypertext Transfer Protocol / Secure           |
+| IDOR         | Insecure Direct Object Reference               |
+| JWT          | JSON Web Token                                 |
+| MVC          | Model-View-Controller                          |
+| ODM          | Object Document Mapper                         |
+| OWASP        | Open Worldwide Application Security Project    |
+| RBAC         | Role-Based Access Control                      |
+| REST         | Representational State Transfer                |
+| RTL          | React Testing Library                          |
+| SHA-256      | Secure Hash Algorithm 256-bit                  |
+| SPA          | Single-Page Application                        |
+| SSRF         | Server-Side Request Forgery                    |
+| TLS          | Transport Layer Security                       |
+| TTL          | Time-to-Live                                   |
+| UI / UX      | User Interface / User Experience               |
+| URL          | Uniform Resource Locator                       |
+| WSS          | WebSocket Secure                               |
 
 ---
 
@@ -129,7 +129,7 @@ The system addressed in this report solves these challenges through a layered, t
 
 Building a collaborative platform with production-oriented engineering rigour provides an opportunity to integrate full-stack TypeScript design, secure session lifecycle management, policy-driven authorisation, transactional persistence patterns, real-time WebSocket state synchronisation, and containerised deployment into one cohesive system. A key architectural motivation was demonstrating that a **modular monolith**—when structured around clean vertical feature slices, repository interfaces, and shared contracts—delivers strong maintainability, rapid testability, and straightforward deployment without incurring premature distributed-systems complexity.
 
-*(Note on Reference Synopsis: The external synopsis file supplied alongside the project guidelines, `trello-synopsis(2).pdf`, contained a proposal for an unrelated mobile blockchain project, "SolScan Lite: Solana Wallet Balance Checker", rather than a Trello proposal. In accordance with repository-truth requirements, this report documents the actual implemented Trello codebase and uses the repository's own architecture documentation in `docs/architecture/README.md` and `README.md` as its baseline.)*
+_(Note on Reference Synopsis: The external synopsis file supplied alongside the project guidelines, `trello-synopsis(2).pdf`, contained a proposal for an unrelated mobile blockchain project, "SolScan Lite: Solana Wallet Balance Checker", rather than a Trello proposal. In accordance with repository-truth requirements, this report documents the actual implemented Trello codebase and uses the repository's own architecture documentation in `docs/architecture/README.md` and `README.md` as its baseline.)_
 
 ## 1.5 Project Objectives
 
@@ -147,6 +147,7 @@ The primary engineering objectives achieved in the repository are:
 The implemented platform targets software teams, student project groups, and small-to-medium organisations requiring structured, real-time Kanban project tracking.
 
 **Included within the implemented scope:**
+
 - Email/password user registration, login, session restoration, token refresh rotation, and logout.
 - Multi-workspace organisation management with unique slug generation and cascade deletion.
 - Organisation and board membership management under four organisation roles and three board roles.
@@ -156,6 +157,7 @@ The implemented platform targets software teams, student project groups, and sma
 - Live Socket.IO presence and cache synchronisation, light/dark theme modes, and containerised deployment definitions.
 
 **Explicitly excluded product scope boundaries** (confirmed in `README.md` and `SettingsPage.tsx`):
+
 - Third-party OAuth providers, self-service password reset, email verification, and self-service profile/avatar editing endpoints.
 - Card checklists, binary file attachments, and workspace billing.
 - Global cross-board card search (the `/search` view queries organisations and boards globally via API, filters active workspace members client-side, and searches cards within a user-selected board).
@@ -179,6 +181,7 @@ At commit `745e99a`, the platform comprises **11 backend feature modules** (`use
 ## 1.10 Organisation of the Report
 
 The remainder of this report is structured as follows:
+
 - **Chapter 2 (Literature Review)** examines collaborative work systems, compares existing platforms (Trello, Jira, Asana), and surveys academic literature on modular monoliths, RBAC, JWT security, WebSockets, and document databases.
 - **Chapter 3 (Methodology and System Design)** documents requirements, modular monolith architecture, 12 MongoDB schemas with an ER diagram, authentication/authorisation mechanics, REST and Socket.IO interfaces, security controls, observability, and deployment design.
 - **Chapter 4 (Implementation, Results and Discussion)** presents development environment evidence, module implementation walkthroughs, seven genuine application screenshots, executed test and build results, an implementation evidence matrix, and known limitations.
@@ -220,14 +223,14 @@ Table 2.1 compares Atlassian Trello, Jira, Asana, and the implemented platform a
 
 **Table 2.1: Functional and Architectural Comparison of Collaborative Work Management Systems**
 
-| Criterion | Commercial Trello [15] | Atlassian Jira [16] | Asana [17] | Implemented Trello Platform |
-|---|---|---|---|---|
-| **Primary Workflow Model** | Kanban (Workspaces, Boards, Lists, Cards) | Issue Tracking, Scrum & Kanban Workflows | Work Graph (Lists, Boards, Timelines) | Hierarchical Kanban (Orgs, Boards, Lists, Cards) |
-| **Access Control Granularity** | Workspace & Board roles (tier-dependent) | Project schemes & custom permission matrices | Team, Project & Task-level permissions | Dual Org (4 roles) & Board (3 roles) RBAC + 6 IDOR policies |
-| **Real-Time Collaboration** | Live board updates & presence | Issue updates & notifications | Live task updates & inbox | Authenticated Socket.IO rooms, presence, live cache patching & eviction |
-| **Auditability & Notifications** | Activity log & notification centre | Audit log & configurable schemes | Task stories & inbox | Scoped Org/Board/Card activity feeds + deduplicated notifications |
-| **Deployment Transparency** | Proprietary SaaS | Cloud SaaS / Data Center | Proprietary SaaS | Open TypeScript modular monolith, Docker & Nginx TLS |
-| **Scope Limitations** | Enterprise features gated by tier | High configuration complexity | Complex work-graph overhead | No OAuth, checklists, attachments, or global cross-board card search |
+| Criterion                        | Commercial Trello [15]                    | Atlassian Jira [16]                          | Asana [17]                             | Implemented Trello Platform                                             |
+| -------------------------------- | ----------------------------------------- | -------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------- |
+| **Primary Workflow Model**       | Kanban (Workspaces, Boards, Lists, Cards) | Issue Tracking, Scrum & Kanban Workflows     | Work Graph (Lists, Boards, Timelines)  | Hierarchical Kanban (Orgs, Boards, Lists, Cards)                        |
+| **Access Control Granularity**   | Workspace & Board roles (tier-dependent)  | Project schemes & custom permission matrices | Team, Project & Task-level permissions | Dual Org (4 roles) & Board (3 roles) RBAC + 6 IDOR policies             |
+| **Real-Time Collaboration**      | Live board updates & presence             | Issue updates & notifications                | Live task updates & inbox              | Authenticated Socket.IO rooms, presence, live cache patching & eviction |
+| **Auditability & Notifications** | Activity log & notification centre        | Audit log & configurable schemes             | Task stories & inbox                   | Scoped Org/Board/Card activity feeds + deduplicated notifications       |
+| **Deployment Transparency**      | Proprietary SaaS                          | Cloud SaaS / Data Center                     | Proprietary SaaS                       | Open TypeScript modular monolith, Docker & Nginx TLS                    |
+| **Scope Limitations**            | Enterprise features gated by tier         | High configuration complexity                | Complex work-graph overhead            | No OAuth, checklists, attachments, or global cross-board card search    |
 
 ## 2.6 Software Architectural Approaches
 
@@ -240,13 +243,14 @@ Roy Fielding's REST architectural style [3] established stateless client-server 
 To capture structural modularity without distributed network overhead, software architects increasingly advocate the **Modular Monolith** pattern as either an enduring architecture or a disciplined intermediate stage [5], [6]. In a modular monolith, a single deployable runtime is partitioned into cohesive, domain-aligned vertical modules that communicate through explicit programmatic interfaces rather than over-the-wire RPCs.
 
 Eski and Buzluca [6] demonstrated that enforcing strict module boundaries inside a monolithic codebase simplifies refactoring and preserves an unambiguous extraction path should scaling bottlenecks later arise. In this project, adopting a **feature-based modular monolith** enables:
+
 - Vertical encapsulation (`routes`, `controller`, `service`, `repository`, `model`) per domain capability (`auth`, `organizations`, `members`, `boards`, `lists`, `cards`, `comments`, `labels`, `activity`, `notifications`).
 - Compile-time type safety across module boundaries and shared `@trello/*` packages.
 - Single-process ACID transaction coordination and deterministic integration testing without distributed service orchestration.
 
 ## 2.8 Authentication and Authorization in Collaborative Applications
 
-Authentication establishes caller identity, whereas authorisation determines permitted actions on specific resources. Sandhu, Coyne, Feinstein, and Youman [8] formalised Role-Based Access Control (RBAC) models (`RBAC0`–`RBAC3`), demonstrating how assigning permissions to roles—and organising roles into dominance hierarchies—reduces administrative complexity compared to per-user access control lists. However, pure RBAC cannot express instance-level relationships such as "user *u* may edit comment *c* only if *u* is the author of *c*, or may access card *k* only if *k* belongs to a board *b* within an organisation *o* of which *u* is an active member." Consequently, modern collaborative systems combine RBAC role matrices with resource-level policy evaluation (Attribute/Relationship-Based Access Control) to mitigate OWASP `A01:2021` Broken Access Control [9].
+Authentication establishes caller identity, whereas authorisation determines permitted actions on specific resources. Sandhu, Coyne, Feinstein, and Youman [8] formalised Role-Based Access Control (RBAC) models (`RBAC0`–`RBAC3`), demonstrating how assigning permissions to roles—and organising roles into dominance hierarchies—reduces administrative complexity compared to per-user access control lists. However, pure RBAC cannot express instance-level relationships such as "user _u_ may edit comment _c_ only if _u_ is the author of _c_, or may access card _k_ only if _k_ belongs to a board _b_ within an organisation _o_ of which _u_ is an active member." Consequently, modern collaborative systems combine RBAC role matrices with resource-level policy evaluation (Attribute/Relationship-Based Access Control) to mitigate OWASP `A01:2021` Broken Access Control [9].
 
 For stateless API authentication, RFC 7519 defines JSON Web Tokens (JWT) as compact, URL-safe, cryptographically signed claims structures [10]. Following OWASP Session Management best practices [11], combining short-lived in-memory access JWTs with `HttpOnly`, `SameSite` refresh cookies and server-side refresh token rotation with reuse detection limits both XSS token theft and replay windows.
 
@@ -300,32 +304,32 @@ Requirements were derived from collaborative Kanban workflows and verified again
 
 **Table 3.1: Verified Functional Requirements of the Implemented System**
 
-| ID | Category | Functional Requirement Description | Implementing Modules |
-|---|---|---|---|
-| **FR-01** | Authentication | Register new user accounts (`username`, `name`, `email`, `password`) with unique email/username enforcement and immediate session issuance. | `modules/auth`, `modules/users`, `features/auth` |
-| **FR-02** | Authentication | Authenticate existing users, restore sessions via `HttpOnly` refresh cookies, rotate refresh tokens atomically with reuse detection, and revoke families on logout. | `AuthService`, `JwtService`, `apiClient.ts`, `AuthProvider.tsx` |
-| **FR-03** | Organisations | Create, list (paginated and searchable), view, update, and cascade-delete workspaces with automatic `owner` membership and unique slug enforcement. | `modules/organizations`, `features/organizations` |
-| **FR-04** | Members | Add registered users by email or ID (`admin`, `member`, `viewer`), list members, update roles under hierarchy rules, and remove members with cascade cleanup and socket eviction. | `modules/members`, `features/members` |
-| **FR-05** | Boards | Create boards inside organisations, list accessible boards with archive/search filters, manage board memberships (`admin`, `member`, `viewer`), archive/update, and cascade-delete boards. | `modules/boards`, `features/boards` |
-| **FR-06** | Lists | Create, rename, archive/unarchive, reorder atomically (`PATCH /reorder`), and delete ordered board columns with position compaction and card cascades. | `modules/lists`, `features/lists` |
-| **FR-07** | Cards | Create, edit (`title`, `description`, `dueDate`, `assigneeIds`, `labelIds`, `isArchived`), move within/across same-board lists, filter on board, deep-link (`?cardId=`), and delete cards. | `modules/cards`, `features/cards` |
-| **FR-08** | Comments & Labels | Post, view, author-edit (`editedAt`), and author/board-admin delete card comments; create, update, delete, and attach/detach board-unique hex-coloured labels. | `modules/comments`, `modules/labels`, `features/comments`, `features/labels` |
-| **FR-09** | Activity & Notifications | Record persistent audit events across domain mutations (with board-visibility scoping on org feeds) and dispatch deduplicated, self-suppressed notifications with read/delete controls. | `modules/activity`, `modules/notifications`, `domain-events.ts` |
-| **FR-10** | Real-Time Collaboration | Authenticate Socket.IO handshakes, authorise `board:`/`organization:` room joins, broadcast mutations, track online/away board presence, and patch frontend query caches live. | `apps/api/src/realtime`, `features/realtime` |
-| **FR-11** | Search & UX Preferences | Search workspaces and boards globally via API, search cards within a selected board, filter workspace members, and persist local light/dark theme and sidebar density preferences. | `SearchPage.tsx`, `SettingsPage.tsx`, `ThemeProvider.tsx` |
+| ID        | Category                 | Functional Requirement Description                                                                                                                                                         | Implementing Modules                                                         |
+| --------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| **FR-01** | Authentication           | Register new user accounts (`username`, `name`, `email`, `password`) with unique email/username enforcement and immediate session issuance.                                                | `modules/auth`, `modules/users`, `features/auth`                             |
+| **FR-02** | Authentication           | Authenticate existing users, restore sessions via `HttpOnly` refresh cookies, rotate refresh tokens atomically with reuse detection, and revoke families on logout.                        | `AuthService`, `JwtService`, `apiClient.ts`, `AuthProvider.tsx`              |
+| **FR-03** | Organisations            | Create, list (paginated and searchable), view, update, and cascade-delete workspaces with automatic `owner` membership and unique slug enforcement.                                        | `modules/organizations`, `features/organizations`                            |
+| **FR-04** | Members                  | Add registered users by email or ID (`admin`, `member`, `viewer`), list members, update roles under hierarchy rules, and remove members with cascade cleanup and socket eviction.          | `modules/members`, `features/members`                                        |
+| **FR-05** | Boards                   | Create boards inside organisations, list accessible boards with archive/search filters, manage board memberships (`admin`, `member`, `viewer`), archive/update, and cascade-delete boards. | `modules/boards`, `features/boards`                                          |
+| **FR-06** | Lists                    | Create, rename, archive/unarchive, reorder atomically (`PATCH /reorder`), and delete ordered board columns with position compaction and card cascades.                                     | `modules/lists`, `features/lists`                                            |
+| **FR-07** | Cards                    | Create, edit (`title`, `description`, `dueDate`, `assigneeIds`, `labelIds`, `isArchived`), move within/across same-board lists, filter on board, deep-link (`?cardId=`), and delete cards. | `modules/cards`, `features/cards`                                            |
+| **FR-08** | Comments & Labels        | Post, view, author-edit (`editedAt`), and author/board-admin delete card comments; create, update, delete, and attach/detach board-unique hex-coloured labels.                             | `modules/comments`, `modules/labels`, `features/comments`, `features/labels` |
+| **FR-09** | Activity & Notifications | Record persistent audit events across domain mutations (with board-visibility scoping on org feeds) and dispatch deduplicated, self-suppressed notifications with read/delete controls.    | `modules/activity`, `modules/notifications`, `domain-events.ts`              |
+| **FR-10** | Real-Time Collaboration  | Authenticate Socket.IO handshakes, authorise `board:`/`organization:` room joins, broadcast mutations, track online/away board presence, and patch frontend query caches live.             | `apps/api/src/realtime`, `features/realtime`                                 |
+| **FR-11** | Search & UX Preferences  | Search workspaces and boards globally via API, search cards within a selected board, filter workspace members, and persist local light/dark theme and sidebar density preferences.         | `SearchPage.tsx`, `SettingsPage.tsx`, `ThemeProvider.tsx`                    |
 
 ## 3.5 Non-Functional Requirements
 
 **Table 3.2: Verified Non-Functional Requirements (Achieved vs. Design Goals)**
 
-| Category | Requirement & Implemented Mechanism | Verification Status |
-|---|---|---|
-| **Security** | Server-side RBAC + resource policies (`AuthorizationService`), `bcrypt` (cost 12 default / min 10 prod), HS256 JWTs, `HttpOnly` cookies, Helmet, strict CORS, rate limiting, SSRF webhook IP pinning, and log redaction. | **Achieved & Verified** in unit/integration tests; external pentest not conducted. |
-| **Modularity** | Vertical feature modules with repository interfaces, shared `@trello/types` and `@trello/validation` contracts, and explicit `WeakSet` authorisation guards. | **Achieved & Verified** via TypeScript project references and ESLint. |
-| **Consistency** | Unique compound indexes on positions and memberships; optional MongoDB ACID transactions with compensating rollback on standalone servers. | **Achieved** in code; live `mongo:8` rollback tests skipped in sandbox. |
-| **Maintainability & Testability** | Strict TypeScript (`strict: true`), Prettier formatting, ESLint 9, and repository dependency injection enabling fast in-memory integration testing. | **Achieved & Verified** (`pnpm typecheck`, `lint`, `test`, `format:check`). |
-| **Observability** | `X-Request-Id` correlation, Pino JSON logging, Prometheus `/metrics` (`prom-client`), and fingerprinted error telemetry (`StructuredErrorTracker`). | **Achieved & Verified** in `observability.test.ts` and `logger.test.ts`. |
-| **Scalability** | Stateless JWT HTTP endpoints and single-replica Socket.IO server (`deploy.replicas: 1`), structured for future Redis adapter addition. | **Design Goal** (currently bounded to 1 API replica due to in-memory presence/rate limits). |
+| Category                          | Requirement & Implemented Mechanism                                                                                                                                                                                      | Verification Status                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| **Security**                      | Server-side RBAC + resource policies (`AuthorizationService`), `bcrypt` (cost 12 default / min 10 prod), HS256 JWTs, `HttpOnly` cookies, Helmet, strict CORS, rate limiting, SSRF webhook IP pinning, and log redaction. | **Achieved & Verified** in unit/integration tests; external pentest not conducted.          |
+| **Modularity**                    | Vertical feature modules with repository interfaces, shared `@trello/types` and `@trello/validation` contracts, and explicit `WeakSet` authorisation guards.                                                             | **Achieved & Verified** via TypeScript project references and ESLint.                       |
+| **Consistency**                   | Unique compound indexes on positions and memberships; optional MongoDB ACID transactions with compensating rollback on standalone servers.                                                                               | **Achieved** in code; live `mongo:8` rollback tests skipped in sandbox.                     |
+| **Maintainability & Testability** | Strict TypeScript (`strict: true`), Prettier formatting, ESLint 9, and repository dependency injection enabling fast in-memory integration testing.                                                                      | **Achieved & Verified** (`pnpm typecheck`, `lint`, `test`, `format:check`).                 |
+| **Observability**                 | `X-Request-Id` correlation, Pino JSON logging, Prometheus `/metrics` (`prom-client`), and fingerprinted error telemetry (`StructuredErrorTracker`).                                                                      | **Achieved & Verified** in `observability.test.ts` and `logger.test.ts`.                    |
+| **Scalability**                   | Stateless JWT HTTP endpoints and single-replica Socket.IO server (`deploy.replicas: 1`), structured for future Redis adapter addition.                                                                                   | **Design Goal** (currently bounded to 1 API replica due to in-memory presence/rate limits). |
 
 ## 3.6 System Architecture
 
@@ -338,6 +342,7 @@ The platform implements a **feature-based modular monolith** managed as a `pnpm`
 ## 3.7 Feature-Based Modular Monolith Architecture
 
 Inside `apps/api/src/modules/`, each domain capability encapsulates its own vertical slice comprising:
+
 - **Routes (`*.routes.ts`):** Mounts authentication, Zod validation (`validateRequest`), and Phase 5 authorisation middleware.
 - **Controller (`*.controller.ts`):** Translates Express `Request`/`Response` objects into typed service inputs and standard `ApiSuccessResponse` JSON envelopes.
 - **Service (`*.service.ts`):** Enforces `assertAuthorizedContext`, executes domain business rules, coordinates cascades, and emits `DomainEventPayload` notifications/activities.
@@ -355,6 +360,7 @@ Figure 3.2 traces the strict seven-stage HTTP request pipeline enforced by `apps
 The frontend application (`apps/web/src/`, React `19.3.1`, TypeScript `5.9.3`, Vite `7.3.8`) uses a layered provider tree in `App.tsx` (`ErrorBoundary -> ThemeProvider -> ToastProvider -> QueryProvider -> AuthProvider -> AppRouter`) and lazy-loaded route splitting in `AppRouter.tsx`.
 
 Key architectural mechanisms verified in source code include:
+
 - **Routing and Guards:** `PublicRoute` redirects authenticated users from `/login` and `/signup` to `/dashboard`; `ProtectedRoute` waits for initial session restoration before gating `/dashboard`, `/workspaces/:workspaceId`, `/boards`, `/boards/:boardId`, `/members`, `/notifications`, `/activity`, `/search`, and `/settings`.
 - **API Client & Single-Flight Refresh (`apiClient.ts`):** Attaches `Authorization: Bearer <accessToken>` from in-memory `tokenStore.ts` and sets `withCredentials: true`. Upon receiving `401 Unauthorized` on non-auth endpoints, concurrent requests share a single `inFlightRefresh` promise to `POST /api/v1/auth/refresh`, preventing false refresh-token reuse detection.
 - **Drag-and-Drop and Optimistic UI (`BoardListsCanvas.tsx`):** Integrates `@dnd-kit/core` and `@dnd-kit/sortable` (`PointerSensor`, `TouchSensor`, `KeyboardSensor`) alongside HTML5 drag-and-drop and keyboard arrows, applying optimistic cache updates with rollback on server rejection.
@@ -372,6 +378,7 @@ Figure 3.3 depicts the frontend provider hierarchy, routing structure, feature s
 `apps/api/src/server.ts` bootstraps validated configuration (`initializeConfig()`), connects to MongoDB (`connectDatabase()`), creates the Express application (`createAppWithRuntime()`), configures HTTP keep-alive timeouts (`keepAliveTimeout = 65_000 ms`, `headersTimeout = 66_000 ms`) to avoid half-closed connection `502` races behind Nginx (`60s` upstream default), attaches Socket.IO (`createRealtimeServer()`), and registers graceful `SIGTERM`/`SIGINT` and fatal error shutdown handlers (`10,000 ms` timeout).
 
 All modules and cross-cutting cascade callbacks are wired in `apps/api/src/routes/index.ts` (`registerRoutes`):
+
 - Deleting an **Organization** cascades across notifications, activity, comments, labels, cards, lists, boards, and memberships, and emits `organization:deleted` for immediate socket eviction.
 - Removing an **Organization Member** cleans up child board memberships, unassigns the user from cards (`$pull`), removes organisation-scoped user notifications, and evicts matching user sockets.
 - Deleting a **Board**, **List**, or **Card** cascades downward to dependent child entities and compacts remaining list/card positions.
@@ -383,20 +390,20 @@ The persistence layer uses MongoDB 8 via Mongoose `^8.24.12` across **12 collect
 
 **Table 3.3: Implemented MongoDB Collections, Key Fields, and Indexes**
 
-| Collection (`Model`) | Purpose | Key Fields & References | Implemented Indexes |
-|---|---|---|---|
-| `users` (`UserModel`) | User accounts & credentials | `username`, `email`, `name`, `passwordHash` (`select:false`), `status`, `globalRole` | Unique `{email: 1}`, Unique `{username: 1}`, `{status: 1}` |
-| `refreshtokens` (`RefreshTokenModel`) | Hashed refresh token sessions | `userId -> User`, `tokenHash` (SHA-256), `familyId`, `expiresAt`, `revokedAt`, `revokedReason` | Unique `{tokenHash: 1}`, `{userId: 1, revokedAt: 1}`, `{familyId: 1}`, TTL `{expiresAt: 1}` (`expireAfterSeconds: 0`) |
-| `organizations` (`OrganizationModel`) | Multi-tenant workspaces | `name`, `slug`, `description`, `ownerId -> User` | Unique `{slug: 1}`, `{ownerId: 1}`, `{name: 1}` |
-| `organizationmemberships` (`OrganizationMembershipModel`) | Org membership & role link | `organizationId -> Organization`, `userId -> User`, `role` (`owner`/`admin`/`member`/`viewer`) | Unique `{organizationId: 1, userId: 1}`, `{userId: 1, organizationId: 1}`, `{organizationId: 1, role: 1}`, `{organizationId: 1, createdAt: 1, _id: 1}` |
-| `boards` (`BoardModel`) | Kanban project boards | `organizationId -> Organization`, `name`, `description`, `createdById -> User`, `isArchived` | `{organizationId: 1, isArchived: 1, createdAt: -1, _id: -1}`, `{organizationId: 1, name: 1}`, `{createdById: 1}` |
-| `boardmemberships` (`BoardMembershipModel`) | Board membership & role link | `boardId -> Board`, `organizationId -> Organization`, `userId -> User`, `role` (`admin`/`member`/`viewer`) | Unique `{boardId: 1, userId: 1}`, `{userId: 1, organizationId: 1, boardId: 1}`, `{organizationId: 1, userId: 1}`, `{boardId: 1, role: 1}`, `{boardId: 1, createdAt: 1, _id: 1}` |
-| `lists` (`ListModel`) | Ordered board columns | `boardId -> Board`, `organizationId -> Organization`, `name`, `position` (int ≥ 0), `isArchived` | Unique `{boardId: 1, position: 1}`, `{boardId: 1, isArchived: 1, position: 1}`, `{organizationId: 1, boardId: 1}` |
-| `cards` (`CardModel`) | Task items within lists | `listId -> List`, `boardId -> Board`, `organizationId -> Organization`, `title`, `description`, `position`, `assigneeIds[] -> User`, `labelIds[] -> Label`, `dueDate`, `isArchived`, `createdById -> User` | Unique `{listId: 1, position: 1}`, `{boardId: 1, listId: 1, isArchived: 1, position: 1}`, `{organizationId: 1, boardId: 1}`, `{boardId: 1, assigneeIds: 1}` |
-| `comments` (`CommentModel`) | Chronological card comments | `cardId -> Card`, `listId -> List`, `boardId -> Board`, `organizationId -> Organization`, `authorId -> User`, `content`, `editedAt` | `{cardId: 1, createdAt: 1, _id: 1}`, `{boardId: 1, cardId: 1}`, `{organizationId: 1, boardId: 1}`, `{authorId: 1}` |
-| `labels` (`LabelModel`) | Board-scoped card tags | `boardId -> Board`, `organizationId -> Organization`, `name`, `normalizedName`, `color` (`#RRGGBB`) | Unique `{boardId: 1, normalizedName: 1}`, `{organizationId: 1, boardId: 1}` |
-| `activities` (`ActivityModel`) | Immutable domain audit log | `organizationId`, `boardId`, `listId`, `cardId`, `actorId`, `type` (23 types), `entityType`, `entityId`, `summary`, `metadata` | `{boardId: 1, createdAt: -1, _id: -1}`, `{cardId: 1, createdAt: -1, _id: -1}`, `{organizationId: 1, createdAt: -1, _id: -1}` |
-| `notifications` (`NotificationModel`) | User inbox alerts | `recipientId -> User`, `actorId`, `organizationId`, `boardId`, `cardId`, `type` (5 types), `title`, `message`, `isRead`, `readAt` | `{recipientId: 1, isRead: 1, createdAt: -1, _id: -1}`, `{recipientId: 1, createdAt: -1, _id: -1}`, `{organizationId: 1, boardId: 1}`, `{cardId: 1}` |
+| Collection (`Model`)                                      | Purpose                       | Key Fields & References                                                                                                                                                                                    | Implemented Indexes                                                                                                                                                             |
+| --------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users` (`UserModel`)                                     | User accounts & credentials   | `username`, `email`, `name`, `passwordHash` (`select:false`), `status`, `globalRole`                                                                                                                       | Unique `{email: 1}`, Unique `{username: 1}`, `{status: 1}`                                                                                                                      |
+| `refreshtokens` (`RefreshTokenModel`)                     | Hashed refresh token sessions | `userId -> User`, `tokenHash` (SHA-256), `familyId`, `expiresAt`, `revokedAt`, `revokedReason`                                                                                                             | Unique `{tokenHash: 1}`, `{userId: 1, revokedAt: 1}`, `{familyId: 1}`, TTL `{expiresAt: 1}` (`expireAfterSeconds: 0`)                                                           |
+| `organizations` (`OrganizationModel`)                     | Multi-tenant workspaces       | `name`, `slug`, `description`, `ownerId -> User`                                                                                                                                                           | Unique `{slug: 1}`, `{ownerId: 1}`, `{name: 1}`                                                                                                                                 |
+| `organizationmemberships` (`OrganizationMembershipModel`) | Org membership & role link    | `organizationId -> Organization`, `userId -> User`, `role` (`owner`/`admin`/`member`/`viewer`)                                                                                                             | Unique `{organizationId: 1, userId: 1}`, `{userId: 1, organizationId: 1}`, `{organizationId: 1, role: 1}`, `{organizationId: 1, createdAt: 1, _id: 1}`                          |
+| `boards` (`BoardModel`)                                   | Kanban project boards         | `organizationId -> Organization`, `name`, `description`, `createdById -> User`, `isArchived`                                                                                                               | `{organizationId: 1, isArchived: 1, createdAt: -1, _id: -1}`, `{organizationId: 1, name: 1}`, `{createdById: 1}`                                                                |
+| `boardmemberships` (`BoardMembershipModel`)               | Board membership & role link  | `boardId -> Board`, `organizationId -> Organization`, `userId -> User`, `role` (`admin`/`member`/`viewer`)                                                                                                 | Unique `{boardId: 1, userId: 1}`, `{userId: 1, organizationId: 1, boardId: 1}`, `{organizationId: 1, userId: 1}`, `{boardId: 1, role: 1}`, `{boardId: 1, createdAt: 1, _id: 1}` |
+| `lists` (`ListModel`)                                     | Ordered board columns         | `boardId -> Board`, `organizationId -> Organization`, `name`, `position` (int ≥ 0), `isArchived`                                                                                                           | Unique `{boardId: 1, position: 1}`, `{boardId: 1, isArchived: 1, position: 1}`, `{organizationId: 1, boardId: 1}`                                                               |
+| `cards` (`CardModel`)                                     | Task items within lists       | `listId -> List`, `boardId -> Board`, `organizationId -> Organization`, `title`, `description`, `position`, `assigneeIds[] -> User`, `labelIds[] -> Label`, `dueDate`, `isArchived`, `createdById -> User` | Unique `{listId: 1, position: 1}`, `{boardId: 1, listId: 1, isArchived: 1, position: 1}`, `{organizationId: 1, boardId: 1}`, `{boardId: 1, assigneeIds: 1}`                     |
+| `comments` (`CommentModel`)                               | Chronological card comments   | `cardId -> Card`, `listId -> List`, `boardId -> Board`, `organizationId -> Organization`, `authorId -> User`, `content`, `editedAt`                                                                        | `{cardId: 1, createdAt: 1, _id: 1}`, `{boardId: 1, cardId: 1}`, `{organizationId: 1, boardId: 1}`, `{authorId: 1}`                                                              |
+| `labels` (`LabelModel`)                                   | Board-scoped card tags        | `boardId -> Board`, `organizationId -> Organization`, `name`, `normalizedName`, `color` (`#RRGGBB`)                                                                                                        | Unique `{boardId: 1, normalizedName: 1}`, `{organizationId: 1, boardId: 1}`                                                                                                     |
+| `activities` (`ActivityModel`)                            | Immutable domain audit log    | `organizationId`, `boardId`, `listId`, `cardId`, `actorId`, `type` (23 types), `entityType`, `entityId`, `summary`, `metadata`                                                                             | `{boardId: 1, createdAt: -1, _id: -1}`, `{cardId: 1, createdAt: -1, _id: -1}`, `{organizationId: 1, createdAt: -1, _id: -1}`                                                    |
+| `notifications` (`NotificationModel`)                     | User inbox alerts             | `recipientId -> User`, `actorId`, `organizationId`, `boardId`, `cardId`, `type` (5 types), `title`, `message`, `isRead`, `readAt`                                                                          | `{recipientId: 1, isRead: 1, createdAt: -1, _id: -1}`, `{recipientId: 1, createdAt: -1, _id: -1}`, `{organizationId: 1, boardId: 1}`, `{cardId: 1}`                             |
 
 Figure 3.6 (placed in Section 3.10 below, numbered as Figure 3.4 in order of appearance—or let's maintain exact sequential chapter figure numbering: Figure 3.1 System Architecture, Figure 3.2 Request Lifecycle, Figure 3.3 Frontend Architecture, Figure 3.4 ER Diagram, Figure 3.5 Authentication Flow, Figure 3.6 Authorisation Hierarchy, Figure 3.7 Real-Time Collaboration Flow, Figure 3.8 Deployment & CI/CD) depicts the complete entity-relationship structure across all 12 collections.
 
@@ -427,41 +434,43 @@ Authentication and authorisation are strictly separated architectural responsibi
 ### 3.11.2 Role-Based Access Control and Resource-Level Policies
 
 Centralised authorisation (`apps/api/src/authorization/`) evaluates permissions server-side against live database memberships on every protected route—never trusting client-supplied role fields. Two distinct role hierarchies exist:
+
 - **Organisation Roles (`ORGANIZATION_ROLES`):** `owner` (rank 4) > `admin` (rank 3) > `member` (rank 2) > `viewer` (rank 1).
 - **Board Roles (`BOARD_ROLES`):** `admin` (rank 3) > `member` (rank 2) > `viewer` (rank 1).
 
 Twenty-five explicit permissions (`PERMISSIONS` in `permissions.ts`) govern organisation, member, board, list, card, and comment actions (Tables 3.4 and 3.5). Six pure policy evaluators (`organization.policy.ts`, `member.policy.ts`, `board.policy.ts`, `list.policy.ts`, `card.policy.ts`, `comment.policy.ts`) enforce critical invariants:
-- **Board Membership Prerequisite & Viewer Cap (`shared.ts`):** Every board operation requires *both* active `OrganizationMembership` in `board.organizationId` and `BoardMembership` on `board.id`. Moreover, an organisation `viewer` is forced strictly read-only (`isReadOnlyPermission`) across all boards regardless of board role.
+
+- **Board Membership Prerequisite & Viewer Cap (`shared.ts`):** Every board operation requires _both_ active `OrganizationMembership` in `board.organizationId` and `BoardMembership` on `board.id`. Moreover, an organisation `viewer` is forced strictly read-only (`isReadOnlyPermission`) across all boards regardless of board role.
 - **Hierarchy & Anti-Self-Modification (`member.policy.ts`, `board.policy.ts`):** Members cannot modify their own roles, admins cannot modify `owner` or peer `admin` accounts, and ownership transfer via member endpoints is disallowed.
 - **Cross-Tenant IDOR Guards (`card.policy.ts`, `comment.policy.ts`, `label.service.ts`):** Moving a card validates that `targetList` belongs to the same `boardId` and `organizationId`; assigning users verifies active organisation membership in `board.organizationId`; label attachment verifies matching board/organisation; and comment edits require `comment.authorId === actor.id`, whereas deletion permits author or board `admin`.
 - **Unforgeable Context (`WeakSet`):** `AuthorizationService` freezes each granted `AuthorizedContext` into a private module-scoped `WeakSet`, and domain services verify it via `assertAuthorizedContext(context, expectedIds)`.
 
 **Table 3.4: Organisation-Scoped Permission Matrix (`apps/api/src/authorization/permissions.ts`)**
 
-| Permission | `owner` | `admin` | `member` | `viewer` | Policy Constraints |
-|---|---|---|---|---|---|
-| `organization:read` | Allowed | Allowed | Allowed | Allowed | Active org membership required |
-| `organization:update` | Allowed | Allowed | Denied | Denied | Active org membership required |
-| `organization:delete` | Allowed | Denied | Denied | Denied | Requires `owner` role and `organization.ownerId === actor.id` |
-| `member:read` | Allowed | Allowed | Allowed | Allowed | Active org membership required |
-| `member:add` | Allowed | Allowed | Denied | Denied | Target role strictly below actor rank; cannot assign `owner` or self |
-| `member:update_role` | Allowed | Allowed | Denied | Denied | Cannot target `owner`, self, or equal/higher role |
-| `member:remove` | Allowed | Allowed | Denied | Denied | Cannot target `owner`, self, or equal/higher role |
-| `board:create` | Allowed | Allowed | Allowed | Denied | Active org membership required |
+| Permission            | `owner` | `admin` | `member` | `viewer` | Policy Constraints                                                   |
+| --------------------- | ------- | ------- | -------- | -------- | -------------------------------------------------------------------- |
+| `organization:read`   | Allowed | Allowed | Allowed  | Allowed  | Active org membership required                                       |
+| `organization:update` | Allowed | Allowed | Denied   | Denied   | Active org membership required                                       |
+| `organization:delete` | Allowed | Denied  | Denied   | Denied   | Requires `owner` role and `organization.ownerId === actor.id`        |
+| `member:read`         | Allowed | Allowed | Allowed  | Allowed  | Active org membership required                                       |
+| `member:add`          | Allowed | Allowed | Denied   | Denied   | Target role strictly below actor rank; cannot assign `owner` or self |
+| `member:update_role`  | Allowed | Allowed | Denied   | Denied   | Cannot target `owner`, self, or equal/higher role                    |
+| `member:remove`       | Allowed | Allowed | Denied   | Denied   | Cannot target `owner`, self, or equal/higher role                    |
+| `board:create`        | Allowed | Allowed | Allowed  | Denied   | Active org membership required                                       |
 
 **Table 3.5: Board-Scoped Permission Matrix (`apps/api/src/authorization/permissions.ts`)**
 
-| Permission | `admin` | `member` | `viewer` | Policy Constraints |
-|---|---|---|---|---|
-| `board:read` | Allowed | Allowed | Allowed | Active Org + Board membership required |
-| `board:update` / `board:delete` | Allowed | Denied | Denied | Org (`!= viewer`) + Board `admin` |
-| `board:manage_members` | Allowed | Denied | Denied | Target must belong to `board.organizationId`; no self-mod |
-| `list:read` / `card:read` / `comment:read` | Allowed | Allowed | Allowed | Hierarchy IDs (`organizationId`, `boardId`, `listId`, `cardId`) verified |
-| `list:create` / `update` / `delete` | Allowed | Allowed | Denied | Org (`!= viewer`) + Board `member` or `admin` |
-| `card:create` / `update` / `delete` / `move` / `assign` | Allowed | Allowed | Denied | Same-board `targetList`; assignees verified in `board.organizationId` |
-| `comment:create` | Allowed | Allowed | Denied | Card hierarchy integrity verified |
-| `comment:update` | Author only | Author only | Denied | Ownership check: `comment.authorId === actor.id` |
-| `comment:delete` | Allowed (Moderation) | Author only | Denied | Author or board `admin` allowed |
+| Permission                                              | `admin`              | `member`    | `viewer` | Policy Constraints                                                       |
+| ------------------------------------------------------- | -------------------- | ----------- | -------- | ------------------------------------------------------------------------ |
+| `board:read`                                            | Allowed              | Allowed     | Allowed  | Active Org + Board membership required                                   |
+| `board:update` / `board:delete`                         | Allowed              | Denied      | Denied   | Org (`!= viewer`) + Board `admin`                                        |
+| `board:manage_members`                                  | Allowed              | Denied      | Denied   | Target must belong to `board.organizationId`; no self-mod                |
+| `list:read` / `card:read` / `comment:read`              | Allowed              | Allowed     | Allowed  | Hierarchy IDs (`organizationId`, `boardId`, `listId`, `cardId`) verified |
+| `list:create` / `update` / `delete`                     | Allowed              | Allowed     | Denied   | Org (`!= viewer`) + Board `member` or `admin`                            |
+| `card:create` / `update` / `delete` / `move` / `assign` | Allowed              | Allowed     | Denied   | Same-board `targetList`; assignees verified in `board.organizationId`    |
+| `comment:create`                                        | Allowed              | Allowed     | Denied   | Card hierarchy integrity verified                                        |
+| `comment:update`                                        | Author only          | Author only | Denied   | Ownership check: `comment.authorId === actor.id`                         |
+| `comment:delete`                                        | Allowed (Moderation) | Author only | Denied   | Author or board `admin` allowed                                          |
 
 ![Multi-Tenant Hierarchy and Authorisation Pipeline](report_assets/diagrams/fig_3_5_authz_hierarchy.png)
 
@@ -473,26 +482,27 @@ All domain endpoints are versioned under `/api/v1` and exchange normalised `ApiS
 
 **Table 3.6: Versioned REST API Endpoint Group Summary (`/api/v1` and Infrastructure Probes)**
 
-| Route Group | Base Mount Path | Endpoint Count | Auth / AuthZ Enforcement |
-|---|---|---|---|
-| **Health & Metrics** | `/health`, `/api/v1/health`, `/metrics`, `/api/v1/metrics` | 6 | Public liveness/readiness; `/metrics` internal (blocked by Nginx); `/api/v1/metrics` Bearer `METRICS_TOKEN` |
-| **Telemetry** | `/api/v1/telemetry/errors` | 1 | Public sanitized ingestion (`16 KB` cap, `30 req/min` limiter, Zod validated) |
-| **Authentication** | `/api/v1/auth` | 5 | Rate-limited (`20 req/15m`); `/me` requires Bearer JWT |
-| **Organisations** | `/api/v1/organizations` | 5 | Bearer JWT + `authorizeOrganization` (`read`, `update`, `delete`) |
-| **Org Members** | `/api/v1/organizations/:organizationId/members` | 5 | Bearer JWT + `authorizeOrganizationMember` (rank & anti-self-mod) |
-| **Boards & Board Members** | `/api/v1/boards` | 10 | Bearer JWT + `authorizeOrganization` (`board:create`) & `authorizeBoard`/`authorizeBoardMember` |
-| **Lists** | `/api/v1/boards/:boardId/lists`, `/api/v1/lists` | 6 | Bearer JWT + `authorizeBoard` / `authorizeList` |
-| **Cards** | `/api/v1/boards/:boardId/cards`, `/lists/:listId/cards`, `/cards` | 7 | Bearer JWT + `authorizeBoard` / `authorizeList` / `authorizeCard` |
-| **Comments** | `/api/v1/cards/:cardId/comments`, `/api/v1/comments` | 4 | Bearer JWT + `authorizeComment` (author & moderation rules) |
-| **Labels** | `/api/v1/boards/:boardId/labels`, `/labels`, `/cards/:cardId/labels` | 6 | Bearer JWT + `authorizeBoard` / `authorizeCard` / service-level `authorizeBoard` |
-| **Activity** | `/organizations/:id/activity`, `/boards/:id/activity`, `/cards/:id/activity` | 3 | Bearer JWT + `authorizeOrganization` (board-scoped filter) / `authorizeBoard` / `authorizeCard` |
-| **Notifications** | `/api/v1/notifications` | 5 | Bearer JWT + strict `recipientId === actor.id` ownership checks |
+| Route Group                | Base Mount Path                                                              | Endpoint Count | Auth / AuthZ Enforcement                                                                                    |
+| -------------------------- | ---------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Health & Metrics**       | `/health`, `/api/v1/health`, `/metrics`, `/api/v1/metrics`                   | 6              | Public liveness/readiness; `/metrics` internal (blocked by Nginx); `/api/v1/metrics` Bearer `METRICS_TOKEN` |
+| **Telemetry**              | `/api/v1/telemetry/errors`                                                   | 1              | Public sanitized ingestion (`16 KB` cap, `30 req/min` limiter, Zod validated)                               |
+| **Authentication**         | `/api/v1/auth`                                                               | 5              | Rate-limited (`20 req/15m`); `/me` requires Bearer JWT                                                      |
+| **Organisations**          | `/api/v1/organizations`                                                      | 5              | Bearer JWT + `authorizeOrganization` (`read`, `update`, `delete`)                                           |
+| **Org Members**            | `/api/v1/organizations/:organizationId/members`                              | 5              | Bearer JWT + `authorizeOrganizationMember` (rank & anti-self-mod)                                           |
+| **Boards & Board Members** | `/api/v1/boards`                                                             | 10             | Bearer JWT + `authorizeOrganization` (`board:create`) & `authorizeBoard`/`authorizeBoardMember`             |
+| **Lists**                  | `/api/v1/boards/:boardId/lists`, `/api/v1/lists`                             | 6              | Bearer JWT + `authorizeBoard` / `authorizeList`                                                             |
+| **Cards**                  | `/api/v1/boards/:boardId/cards`, `/lists/:listId/cards`, `/cards`            | 7              | Bearer JWT + `authorizeBoard` / `authorizeList` / `authorizeCard`                                           |
+| **Comments**               | `/api/v1/cards/:cardId/comments`, `/api/v1/comments`                         | 4              | Bearer JWT + `authorizeComment` (author & moderation rules)                                                 |
+| **Labels**                 | `/api/v1/boards/:boardId/labels`, `/labels`, `/cards/:cardId/labels`         | 6              | Bearer JWT + `authorizeBoard` / `authorizeCard` / service-level `authorizeBoard`                            |
+| **Activity**               | `/organizations/:id/activity`, `/boards/:id/activity`, `/cards/:id/activity` | 3              | Bearer JWT + `authorizeOrganization` (board-scoped filter) / `authorizeBoard` / `authorizeCard`             |
+| **Notifications**          | `/api/v1/notifications`                                                      | 5              | Bearer JWT + strict `recipientId === actor.id` ownership checks                                             |
 
 ## 3.13 Real-Time Communication Architecture
 
 Socket.IO `^4.8.4` (`apps/api/src/realtime/socket.server.ts`) attaches to the Node HTTP server in `server.ts`. Every socket connection undergoes JWT verification (`authService.verifyAccessToken`) in `io.use()` using either `socket.handshake.auth.token` or the `Authorization` header, and automatically joins `user:${user.id}`.
 
 To prevent abuse and cross-tenant leaks:
+
 - **Per-Socket Rate Limiting & Buffer Cap:** `createSocketEventLimiter` restricts clients to `60 events / 10,000 ms` with `maxHttpBufferSize = 64 KB`.
 - **Authorised Rooms:** Client events (`board:join`, `board:leave`, `organization:join`, `organization:leave`, `presence:update`) are validated with Zod (`@trello/validation`). `board:join` checks `PERMISSIONS.BOARD_READ`, and `organization:join` checks `PERMISSIONS.ORGANIZATION_READ`.
 - **Presence & Isolation:** `BoardPresenceRegistry` tracks connected socket IDs per `(boardId, userId)` with `'online'` / `'away'` statuses. Board-scoped `activity:created` events emit solely to `board:${boardId}` so private board actions never leak to non-member organisation viewers.
@@ -506,6 +516,7 @@ To prevent abuse and cross-tenant leaks:
 ## 3.14 Security Implementation
 
 Security controls implemented across application layers include:
+
 1. **Transport & HTTP Headers:** `app.disable('x-powered-by')`, Helmet 8 (with conditional HSTS when `ENABLE_HSTS=true`), and Nginx production headers (`Strict-Transport-Security`, `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy`, HTTP method allowlisting, and `server_tokens off`).
 2. **Input & Payload Protection:** Shared Zod schemas (`packages/validation`) on HTTP and Socket.IO inputs, `1 MB` general body limit, `16 KB` cap on `/api/v1/telemetry/errors`, and strict origin allowlisting in `cors.ts` (rejecting `*` and `localhost` in production).
 3. **Rate Limiting:** Configurable `express-rate-limit` (`100 req / 60s` API default excluding health/metrics, `20 req / 15m` auth default, `30 req / 60s` telemetry limit) plus `TRUST_PROXY` validation in `@trello/config`.
@@ -520,6 +531,7 @@ Pino (`apps/api/src/config/logger.ts`) emits structured JSON logs with `REDACTED
 ## 3.16 Testing Methodology
 
 Testing is structured into five complementary verification layers:
+
 1. **Contract & Config Unit Tests:** `@trello/config` (env parsing, URI encoding, SSRF validation) and `@trello/validation` (Zod schemas) via Vitest.
 2. **Authorisation & Policy Unit Tests:** Role matrices, six pure resource policies, `AuthorizationService` context minting, and Express middleware (`401`/`403`) tests.
 3. **API & Socket.IO Integration Tests:** Supertest HTTP suites and real `socket.io-client` tests running against `createAppWithRuntime` and `createRealtimeServer` wired with dedicated in-memory repository doubles (`apps/api/tests/helpers/in-memory-*.ts`).
@@ -532,14 +544,14 @@ Exact verified versions observed in workspace `package.json` manifests are summa
 
 **Table 3.7: Verified Technology Stack and Package Versions**
 
-| Layer | Technology / Package | Verified Version | Role in System |
-|---|---|---|---|
-| **Runtime & Workspace** | Node.js / `pnpm` / TypeScript | `22.22.2` / `10.15.0` / `^5.9.3` | Runtime, monorepo management, strict static typing |
-| **Frontend Core** | `react`, `react-dom`, `react-router-dom`, `vite` | `^19.3.1` / `^7.18.7` / `^7.3.8` | SPA UI rendering, lazy routing, chunked build |
-| **Client State & UI** | `@tanstack/react-query`, `axios`, `@dnd-kit/*`, `lucide-react` | `^5.108.5` / `^1.22.0` / `^6.3.1` (`sortable ^10`) | Server cache, 401 refresh, drag-and-drop, icons |
-| **Backend Core** | `express`, `mongoose`, `socket.io`, `zod` | `^5.3.0` / `^8.24.12` / `^4.8.4` / `^4.6.7` | REST API, MongoDB ODM, real-time server, validation |
-| **Security & Obs.** | `bcrypt`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`, `pino`, `prom-client` | `^6.0.0`, `^9.0.3`, `^8.3.0`, `^2.8.6`, `^8.7.5`, `^9.14.0`, `^15.1.3` | Hashing, JWTs, headers, CORS, limits, logs, metrics |
-| **Testing & Quality** | `vitest`, `supertest`, `@testing-library/react`, `@playwright/test`, `eslint`, `prettier` | `^3.2.7`, `^7.3.2`, `^16.3.3`, `^1.65.2`, `^9.39.5`, `^3.10.2` | Unit/API/RTL/E2E tests, linting, formatting |
+| Layer                   | Technology / Package                                                                      | Verified Version                                                       | Role in System                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------- |
+| **Runtime & Workspace** | Node.js / `pnpm` / TypeScript                                                             | `22.22.2` / `10.15.0` / `^5.9.3`                                       | Runtime, monorepo management, strict static typing  |
+| **Frontend Core**       | `react`, `react-dom`, `react-router-dom`, `vite`                                          | `^19.3.1` / `^7.18.7` / `^7.3.8`                                       | SPA UI rendering, lazy routing, chunked build       |
+| **Client State & UI**   | `@tanstack/react-query`, `axios`, `@dnd-kit/*`, `lucide-react`                            | `^5.108.5` / `^1.22.0` / `^6.3.1` (`sortable ^10`)                     | Server cache, 401 refresh, drag-and-drop, icons     |
+| **Backend Core**        | `express`, `mongoose`, `socket.io`, `zod`                                                 | `^5.3.0` / `^8.24.12` / `^4.8.4` / `^4.6.7`                            | REST API, MongoDB ODM, real-time server, validation |
+| **Security & Obs.**     | `bcrypt`, `jsonwebtoken`, `helmet`, `cors`, `express-rate-limit`, `pino`, `prom-client`   | `^6.0.0`, `^9.0.3`, `^8.3.0`, `^2.8.6`, `^8.7.5`, `^9.14.0`, `^15.1.3` | Hashing, JWTs, headers, CORS, limits, logs, metrics |
+| **Testing & Quality**   | `vitest`, `supertest`, `@testing-library/react`, `@playwright/test`, `eslint`, `prettier` | `^3.2.7`, `^7.3.2`, `^16.3.3`, `^1.65.2`, `^9.39.5`, `^3.10.2`         | Unit/API/RTL/E2E tests, linting, formatting         |
 
 ## 3.18 Deployment Architecture
 
@@ -570,6 +582,7 @@ Verification commands were executed on Linux under Node.js `v22.22.2` and `pnpm`
 The `@trello/web` application renders a modern SaaS workspace shell (`AppLayout.tsx`) composed of a collapsible `AppSidebar` (with workspace switcher, navigation links, unread notification badge, and Light/Dark mode toggle), a top `AppHeader` (breadcrumbs, workspace selector, global search input, `NotificationBellMenu`, user badge, and sign-out action), and a responsive mobile navigation `Drawer`.
 
 Key implemented frontend capabilities verified in source and UI execution include:
+
 - **Split-Screen Authentication (`LoginPage.tsx`, `SignupPage.tsx`):** Validates credentials client-side via shared rules, restores sessions automatically via `AuthProvider` (`/auth/refresh` + `/auth/me`), and maps `409 Conflict` duplicate email/username responses to field-level errors.
 - **Dashboard and Workspace Views (`DashboardPage.tsx`, `WorkspacePage.tsx`, `BoardsDirectoryPage.tsx`):** Displays workspace summary cards (`StatCard`), active workspace selection, recent boards with deterministic gradient banners (`boardVisuals.ts`), and archive/search filtering.
 - **Interactive Kanban Board (`BoardPage.tsx`, `BoardListsCanvas.tsx`, `ListColumn.tsx`, `CardItem.tsx`):** Supports horizontal list reordering, within-list and cross-list card drag-and-drop (`@dnd-kit`), inline list/card creation, search/assignee/label filtering, `BoardLabelsManager`, `BoardMembersPanel`, and `BoardSettingsPanel`.
@@ -641,18 +654,18 @@ Table 4.1 records the exact static verification and automated test commands exec
 
 **Table 4.1: Executed Verification Commands and Observed Results (`2026-12-06`, Commit `745e99a`)**
 
-| Command | Scope | Outcome | Executed / Passed | Skipped / Not Run |
-|---|---|---|---|---|
-| `pnpm typecheck` | All 5 workspace packages | **Passed** (exit 0) | 5 / 5 packages | 0 |
-| `pnpm lint` | All 5 workspace packages | **Passed** (exit 0) | 5 / 5 packages | 0 |
-| `pnpm build` | All 5 workspace packages (`vite build` + `tsc`) | **Passed** (exit 0) | 5 / 5 packages | 0 |
-| `pnpm format:check` | Entire repository (Prettier 3) | **Passed** (exit 0) | All matched files | 0 |
-| `pnpm --filter @trello/config test` | `packages/config/tests/` | **Passed** (exit 0) | 1 file, 13 tests | 0 |
-| `pnpm --filter @trello/validation test` | `packages/validation/tests/` | **Passed** (exit 0) | 5 files, 21 tests | 0 |
-| `pnpm --filter @trello/api test` | `apps/api/tests/` (unit, policy, Supertest, Socket.IO) | **Passed** (exit 0) | 27 files, 141 tests | 8 files + 1 block (18 tests gated on `RUN_LIVE_MONGO_TESTS=1`) |
-| `pnpm --filter @trello/web test` | `apps/web/tests/` (Vitest + RTL + jsdom) | **Passed** (exit 0) | 17 files, 53 tests | 0 |
-| `RUN_LIVE_MONGO_TESTS=1 pnpm --filter @trello/api test` | Live `mongo:8` integration & rollback suites | **Not verified** | — | 18 tests (no `mongod` / Docker in sandbox) |
-| `pnpm --filter @trello/web test:e2e` | `apps/web/e2e/qa-live-verification.spec.ts` | **Not verified** | — | 1 Playwright suite (requires live DB + Chrome outside sandbox) |
+| Command                                                 | Scope                                                  | Outcome             | Executed / Passed   | Skipped / Not Run                                              |
+| ------------------------------------------------------- | ------------------------------------------------------ | ------------------- | ------------------- | -------------------------------------------------------------- |
+| `pnpm typecheck`                                        | All 5 workspace packages                               | **Passed** (exit 0) | 5 / 5 packages      | 0                                                              |
+| `pnpm lint`                                             | All 5 workspace packages                               | **Passed** (exit 0) | 5 / 5 packages      | 0                                                              |
+| `pnpm build`                                            | All 5 workspace packages (`vite build` + `tsc`)        | **Passed** (exit 0) | 5 / 5 packages      | 0                                                              |
+| `pnpm format:check`                                     | Entire repository (Prettier 3)                         | **Passed** (exit 0) | All matched files   | 0                                                              |
+| `pnpm --filter @trello/config test`                     | `packages/config/tests/`                               | **Passed** (exit 0) | 1 file, 13 tests    | 0                                                              |
+| `pnpm --filter @trello/validation test`                 | `packages/validation/tests/`                           | **Passed** (exit 0) | 5 files, 21 tests   | 0                                                              |
+| `pnpm --filter @trello/api test`                        | `apps/api/tests/` (unit, policy, Supertest, Socket.IO) | **Passed** (exit 0) | 27 files, 141 tests | 8 files + 1 block (18 tests gated on `RUN_LIVE_MONGO_TESTS=1`) |
+| `pnpm --filter @trello/web test`                        | `apps/web/tests/` (Vitest + RTL + jsdom)               | **Passed** (exit 0) | 17 files, 53 tests  | 0                                                              |
+| `RUN_LIVE_MONGO_TESTS=1 pnpm --filter @trello/api test` | Live `mongo:8` integration & rollback suites           | **Not verified**    | —                   | 18 tests (no `mongod` / Docker in sandbox)                     |
+| `pnpm --filter @trello/web test:e2e`                    | `apps/web/e2e/qa-live-verification.spec.ts`            | **Not verified**    | —                   | 1 Playwright suite (requires live DB + Chrome outside sandbox) |
 
 ![Workspace Automated Test Summary](report_assets/diagrams/fig_4_8_test_summary.png)
 
@@ -661,6 +674,7 @@ Table 4.1 records the exact static verification and automated test commands exec
 ## 4.13 Security Verification
 
 Security properties directly verified by executed test suites include:
+
 - **Authentication & Rotation (`auth.integration.test.ts` [12 tests], `jwt.service.test.ts` [6 tests], `refresh-token.model.test.ts` [4 tests]):** Confirmed `bcrypt` hashing, `passwordHash` projection exclusion, `HttpOnly` cookie issuance, atomic refresh rotation, and full `familyId` revocation upon token reuse.
 - **RBAC & IDOR (`authorization.roles-permissions.test.ts` [7 tests], `authorization.policies.test.ts` [9 tests], `authorization.service-middleware.test.ts` [6 tests]):** Confirmed denial of cross-organisation/cross-board IDs, organisation `viewer` mutation blocks, anti-self-modification, and `WeakSet` forged-context rejection.
 - **Observability & SSRF (`observability.test.ts` [6 tests], `logger.test.ts` [3 tests], `config.test.ts` [13 tests]):** Confirmed secret redaction in Pino logs and telemetry payloads, `16 KB` telemetry body limit, `METRICS_TOKEN` constant-time verification, and rejection of private/loopback/link-local/NAT64/metadata webhook destinations.
@@ -671,16 +685,16 @@ Table 4.2 summarises the verification status across major system subsystems (exp
 
 **Table 4.2: Condensed Implementation Evidence Summary**
 
-| Subsystem | Verification Status | Primary Evidence |
-|---|---|---|
-| Auth, JWT Rotation & Session Restore | Implemented and verified | `auth.*`, `apiClient.ts`, 20+ tests passing |
-| RBAC, Resource Policies & IDOR Protection | Implemented and verified | `authorization/*`, 22 authz tests + module integration tests |
-| Organisations, Members, Boards, Lists, Cards, Comments, Labels | Implemented and verified (live Mongo suite skipped) | `modules/*`, `features/*`, integration & RTL suites passing |
-| Activity Feeds, Notifications & Socket.IO Realtime | Implemented and verified | `activity/*`, `notifications/*`, `realtime/*`, live UI screenshots |
-| Input Validation, Error Handling, Logging & Metrics | Implemented and verified | `packages/validation`, `observability/*`, `middleware/*` |
-| Live MongoDB 8 Integration & Rollbacks | Implemented but not fully verified | 8 `.mongo.integration.test.ts` files + `card.model.test.ts` (skipped in sandbox) |
-| Playwright Live E2E Suite | Implemented but not fully verified | `apps/web/e2e/qa-live-verification.spec.ts` (not run in sandbox) |
-| Docker, Nginx TLS & CI/CD Staging Rollout | Not verified | `infrastructure/*`, `docker-compose*.yml`, `.github/workflows/*` (Docker daemon unavailable; staging host unprovisioned) |
+| Subsystem                                                      | Verification Status                                 | Primary Evidence                                                                                                         |
+| -------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Auth, JWT Rotation & Session Restore                           | Implemented and verified                            | `auth.*`, `apiClient.ts`, 20+ tests passing                                                                              |
+| RBAC, Resource Policies & IDOR Protection                      | Implemented and verified                            | `authorization/*`, 22 authz tests + module integration tests                                                             |
+| Organisations, Members, Boards, Lists, Cards, Comments, Labels | Implemented and verified (live Mongo suite skipped) | `modules/*`, `features/*`, integration & RTL suites passing                                                              |
+| Activity Feeds, Notifications & Socket.IO Realtime             | Implemented and verified                            | `activity/*`, `notifications/*`, `realtime/*`, live UI screenshots                                                       |
+| Input Validation, Error Handling, Logging & Metrics            | Implemented and verified                            | `packages/validation`, `observability/*`, `middleware/*`                                                                 |
+| Live MongoDB 8 Integration & Rollbacks                         | Implemented but not fully verified                  | 8 `.mongo.integration.test.ts` files + `card.model.test.ts` (skipped in sandbox)                                         |
+| Playwright Live E2E Suite                                      | Implemented but not fully verified                  | `apps/web/e2e/qa-live-verification.spec.ts` (not run in sandbox)                                                         |
+| Docker, Nginx TLS & CI/CD Staging Rollout                      | Not verified                                        | `infrastructure/*`, `docker-compose*.yml`, `.github/workflows/*` (Docker daemon unavailable; staging host unprovisioned) |
 
 ## 4.15 Discussion
 
@@ -689,6 +703,7 @@ The verified codebase confirms that the project successfully bridges the gap bet
 ## 4.16 Limitations
 
 An objective technical evaluation identifies the following current limitations:
+
 1. **Single API Replica Constraint:** Because `express-rate-limit` uses default in-memory counters and Socket.IO uses the default in-memory adapter alongside `BoardPresenceRegistry`, `docker-compose.prod.yml` pins `api` to `replicas: 1`. Horizontal multi-instance scaling requires introducing a shared Redis store.
 2. **Standalone MongoDB Consistency Mode:** While `runWithOptionalTransaction` supports replica-set ACID transactions, standalone `mongo:8` instances fall back to ordered compensating writes (`compensating_fallback`), which are not strictly isolated against external crashes mid-cleanup.
 3. **Positional Offset Assumption:** Two-phase list and card reordering reserves temporary slots at `1_000_000 + offset`, assuming fewer than one million lists per board or cards per list.
@@ -758,27 +773,27 @@ The **Trello: Real-Time Collaborative Work Management Platform** meets its core 
 
 # REFERENCES
 
-[1] C. A. Ellis, S. J. Gibbs, and G. L. Rein, "Groupware: some issues and experiences," *Communications of the ACM*, vol. 34, no. 1, pp. 39–58, Jan. 1991, doi: 10.1145/99977.99987.
+[1] C. A. Ellis, S. J. Gibbs, and G. L. Rein, "Groupware: some issues and experiences," _Communications of the ACM_, vol. 34, no. 1, pp. 39–58, Jan. 1991, doi: 10.1145/99977.99987.
 
-[2] M. O. Ahmad, D. Dennehy, K. Conboy, and M. Oivo, "Kanban in software engineering: A systematic mapping study," *Journal of Systems and Software*, vol. 137, pp. 96–113, Mar. 2018, doi: 10.1016/j.jss.2017.11.045.
+[2] M. O. Ahmad, D. Dennehy, K. Conboy, and M. Oivo, "Kanban in software engineering: A systematic mapping study," _Journal of Systems and Software_, vol. 137, pp. 96–113, Mar. 2018, doi: 10.1016/j.jss.2017.11.045.
 
 [3] R. T. Fielding, "Architectural Styles and the Design of Network-based Software Architectures," Ph.D. dissertation, Dept. of Information and Computer Science, Univ. of California, Irvine, CA, USA, 2000. [Online]. Available: https://ics.uci.edu/~fielding/pubs/dissertation/top.htm
 
-[4] N. Dragoni, S. Giallorenzo, A. Lluch-Lafuente, M. Mazzara, F. Montesi, R. Mustafin, and L. Safina, "Microservices: Yesterday, Today, and Tomorrow," in *Present and Ulterior Software Engineering*, M. Mazzara and B. Meyer, Eds. Cham, Switzerland: Springer, 2017, pp. 195–216, doi: 10.1007/978-3-319-67425-4_12.
+[4] N. Dragoni, S. Giallorenzo, A. Lluch-Lafuente, M. Mazzara, F. Montesi, R. Mustafin, and L. Safina, "Microservices: Yesterday, Today, and Tomorrow," in _Present and Ulterior Software Engineering_, M. Mazzara and B. Meyer, Eds. Cham, Switzerland: Springer, 2017, pp. 195–216, doi: 10.1007/978-3-319-67425-4_12.
 
-[5] J. Fritzsch, J. Bogner, S. Wagner, and A. Zimmermann, "Microservices Migration in Industry: Intentions, Strategies, and Challenges," in *Proc. IEEE International Conference on Software Maintenance and Evolution (ICSME)*, Cleveland, OH, USA, 2019, pp. 481–490, doi: 10.1109/ICSME.2019.00081.
+[5] J. Fritzsch, J. Bogner, S. Wagner, and A. Zimmermann, "Microservices Migration in Industry: Intentions, Strategies, and Challenges," in _Proc. IEEE International Conference on Software Maintenance and Evolution (ICSME)_, Cleveland, OH, USA, 2019, pp. 481–490, doi: 10.1109/ICSME.2019.00081.
 
-[6] S. Eski and F. Buzluca, "An automatic extraction approach: Transition to microservices architecture from monolithic application," in *Proc. 19th International Conference on Agile Software Development: Companion (XP '18)*, Porto, Portugal, 2018, Art. no. 25, doi: 10.1145/3234152.3234195.
+[6] S. Eski and F. Buzluca, "An automatic extraction approach: Transition to microservices architecture from monolithic application," in _Proc. 19th International Conference on Agile Software Development: Companion (XP '18)_, Porto, Portugal, 2018, Art. no. 25, doi: 10.1145/3234152.3234195.
 
-[7] M. Kalske, N. Mäkitalo, and T. Mikkonen, "Challenges When Moving from Monolith to Microservice Architecture," in *Current Trends in Web Engineering (ICWE 2017)*, Lecture Notes in Computer Science, vol. 10544, Springer, 2018, pp. 32–47, doi: 10.1007/978-3-319-74433-9_3.
+[7] M. Kalske, N. Mäkitalo, and T. Mikkonen, "Challenges When Moving from Monolith to Microservice Architecture," in _Current Trends in Web Engineering (ICWE 2017)_, Lecture Notes in Computer Science, vol. 10544, Springer, 2018, pp. 32–47, doi: 10.1007/978-3-319-74433-9_3.
 
-[8] R. S. Sandhu, E. J. Coyne, H. L. Feinstein, and C. E. Youman, "Role-based access control models," *Computer*, vol. 29, no. 2, pp. 38–47, Feb. 1996, doi: 10.1109/2.485845.
+[8] R. S. Sandhu, E. J. Coyne, H. L. Feinstein, and C. E. Youman, "Role-based access control models," _Computer_, vol. 29, no. 2, pp. 38–47, Feb. 1996, doi: 10.1109/2.485845.
 
-[9] OWASP Foundation, "A01:2021 – Broken Access Control," *OWASP Top 10:2021*. [Online]. Available: https://owasp.org/Top10/A01_2021-Broken_Access_Control/
+[9] OWASP Foundation, "A01:2021 – Broken Access Control," _OWASP Top 10:2021_. [Online]. Available: https://owasp.org/Top10/A01_2021-Broken_Access_Control/
 
 [10] M. Jones, J. Bradley, and N. Sakimura, "JSON Web Token (JWT)," Internet Engineering Task Force (IETF), RFC 7519, May 2015, doi: 10.17487/RFC7519.
 
-[11] OWASP Foundation, "Session Management Cheat Sheet," *OWASP Cheat Sheet Series*. [Online]. Available: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
+[11] OWASP Foundation, "Session Management Cheat Sheet," _OWASP Cheat Sheet Series_. [Online]. Available: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
 
 [12] I. Fette and A. Melnikov, "The WebSocket Protocol," Internet Engineering Task Force (IETF), RFC 6455, Dec. 2011, doi: 10.17487/RFC6455.
 
@@ -812,15 +827,15 @@ A complete specification of all 12 MongoDB collections (`User`, `RefreshToken`, 
 
 **Table A1.1: Domain Enumerations and Validation Constraints (`@trello/types` & `@trello/validation`)**
 
-| Type / Field | Allowed Values / Bounds | Source File |
-|---|---|---|
-| `USER_STATUSES` | `'active'`, `'disabled'` | `packages/types/src/user.ts` |
-| `GLOBAL_ROLES` | `'user'`, `'admin'` | `packages/types/src/roles.ts` |
-| `ORGANIZATION_ROLES` | `'owner'`, `'admin'`, `'member'`, `'viewer'` | `packages/types/src/roles.ts` |
-| `BOARD_ROLES` | `'admin'`, `'member'`, `'viewer'` | `packages/types/src/roles.ts` |
-| `NOTIFICATION_TYPES` | `'card_assigned'`, `'card_commented'`, `'card_moved'`, `'board_member_added'`, `'organization_member_added'` | `packages/types/src/notification.ts` |
-| `ACTIVITY_TYPES` | 23 types (`board.*`, `board_member.*`, `member.*`, `list.*`, `card.*`, `comment.*`, `label.*`) | `packages/types/src/activity.ts` |
-| Field Length Caps | `username` 3–30; `org.name` 2–100; `org.slug` 2–64; `board.name` 1–100; `list.name` 1–100; `card.title` 1–200; `card.description` ≤5000; `comment.content` 1–2000; `label.name` 1–50; `label.color` `#RRGGBB` | `packages/validation/src/*.ts` & `*.model.ts` |
+| Type / Field         | Allowed Values / Bounds                                                                                                                                                                                       | Source File                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `USER_STATUSES`      | `'active'`, `'disabled'`                                                                                                                                                                                      | `packages/types/src/user.ts`                  |
+| `GLOBAL_ROLES`       | `'user'`, `'admin'`                                                                                                                                                                                           | `packages/types/src/roles.ts`                 |
+| `ORGANIZATION_ROLES` | `'owner'`, `'admin'`, `'member'`, `'viewer'`                                                                                                                                                                  | `packages/types/src/roles.ts`                 |
+| `BOARD_ROLES`        | `'admin'`, `'member'`, `'viewer'`                                                                                                                                                                             | `packages/types/src/roles.ts`                 |
+| `NOTIFICATION_TYPES` | `'card_assigned'`, `'card_commented'`, `'card_moved'`, `'board_member_added'`, `'organization_member_added'`                                                                                                  | `packages/types/src/notification.ts`          |
+| `ACTIVITY_TYPES`     | 23 types (`board.*`, `board_member.*`, `member.*`, `list.*`, `card.*`, `comment.*`, `label.*`)                                                                                                                | `packages/types/src/activity.ts`              |
+| Field Length Caps    | `username` 3–30; `org.name` 2–100; `org.slug` 2–64; `board.name` 1–100; `list.name` 1–100; `card.title` 1–200; `card.description` ≤5000; `comment.content` 1–2000; `label.name` 1–50; `label.color` `#RRGGBB` | `packages/validation/src/*.ts` & `*.model.ts` |
 
 ## APPENDIX II: API ENDPOINT REFERENCE
 
@@ -828,68 +843,68 @@ All endpoints verified in `apps/api/src/routes/index.ts` and `apps/api/src/modul
 
 **Table A2.1: Complete Implemented REST API Reference**
 
-| Method | Path | Auth | Permission / Guard | Purpose |
-|---|---|---|---|---|
-| `GET` | `/health`, `/api/v1/health` | Public | None | Liveness probe (`status: 'ok'`, `uptime`) |
-| `GET` | `/health/ready`, `/api/v1/health/ready` | Public | None | Readiness probe (pings MongoDB; returns `503` if unavailable) |
-| `GET` | `/metrics`, `/api/v1/metrics` | Internal / Bearer | `METRICS_TOKEN` on `/api/v1/metrics` | Prometheus metrics exposition |
-| `POST` | `/api/v1/telemetry/errors` | Public | `16 KB` cap, `30/min` rate limit | Sanitized client runtime crash ingestion |
-| `POST` | `/api/v1/auth/register` | Public | `authRateLimiter` (`20/15m`) | Register user + issue access JWT & refresh cookie |
-| `POST` | `/api/v1/auth/login` | Public | `authRateLimiter` | Authenticate user + issue access JWT & refresh cookie |
-| `POST` | `/api/v1/auth/refresh` | Cookie / Body | `authRateLimiter` | Rotate refresh token + issue new access JWT |
-| `POST` | `/api/v1/auth/logout` | Cookie / Body | `authRateLimiter` | Revoke token family + clear refresh cookie |
-| `GET` | `/api/v1/auth/me` | Bearer JWT | `authenticate` | Return authenticated user profile |
-| `GET` | `/api/v1/organizations` | Bearer JWT | `requireAuthenticatedUser` | List paginated user organisations (`?search`) |
-| `POST` | `/api/v1/organizations` | Bearer JWT | `requireAuthenticatedUser` | Create organisation + `owner` membership |
-| `GET` | `/api/v1/organizations/:organizationId` | Bearer JWT | `organization:read` | Fetch organisation summary |
-| `PATCH` | `/api/v1/organizations/:organizationId` | Bearer JWT | `organization:update` | Update organisation `name`, `slug`, `description` |
-| `DELETE` | `/api/v1/organizations/:organizationId` | Bearer JWT | `organization:delete` | Cascade delete organisation and all child entities |
-| `GET` | `/api/v1/organizations/:organizationId/members` | Bearer JWT | `member:read` | List paginated organisation members |
-| `POST` | `/api/v1/organizations/:organizationId/members` | Bearer JWT | `member:add` | Add registered user (`email` or `userId`) with role |
-| `GET` | `/api/v1/organizations/:organizationId/members/:memberId` | Bearer JWT | `member:read` | Get organisation member detail |
-| `PATCH` | `/api/v1/organizations/:organizationId/members/:memberId` | Bearer JWT | `member:update_role` | Update member role (hierarchy & anti-self-mod enforced) |
-| `DELETE` | `/api/v1/organizations/:organizationId/members/:memberId` | Bearer JWT | `member:remove` | Remove member, cleanup boards/cards, evict sockets |
-| `GET` | `/api/v1/boards` | Bearer JWT | `requireAuthenticatedUser` | List accessible boards (`?organizationId`, `includeArchived`, `search`) |
-| `POST` | `/api/v1/boards` | Bearer JWT | `board:create` | Create board + creator `admin` membership |
-| `GET` | `/api/v1/boards/:boardId` | Bearer JWT | `board:read` | Get board details with caller role |
-| `PATCH` | `/api/v1/boards/:boardId` | Bearer JWT | `board:update` | Update `name`, `description`, `isArchived` |
-| `DELETE` | `/api/v1/boards/:boardId` | Bearer JWT | `board:delete` | Cascade delete board, lists, cards, labels, comments |
-| `GET` | `/api/v1/boards/:boardId/members` | Bearer JWT | `board:read` | List paginated board members |
-| `POST` | `/api/v1/boards/:boardId/members` | Bearer JWT | `board:manage_members` | Add active org member to board |
-| `GET` | `/api/v1/boards/:boardId/members/:memberId` | Bearer JWT | `board:read` | Get board member detail |
-| `PATCH` | `/api/v1/boards/:boardId/members/:memberId` | Bearer JWT | `board:manage_members` | Update board member role |
-| `DELETE` | `/api/v1/boards/:boardId/members/:memberId` | Bearer JWT | `board:manage_members` | Remove board member, unassign cards, evict socket |
-| `GET` | `/api/v1/boards/:boardId/lists` | Bearer JWT | `list:read` | List board columns ordered by `position` |
-| `POST` | `/api/v1/boards/:boardId/lists` | Bearer JWT | `list:create` | Create list on board |
-| `PATCH` | `/api/v1/boards/:boardId/lists/reorder` | Bearer JWT | `list:update` | Reorder active lists atomically (two-phase) |
-| `GET` | `/api/v1/lists/:listId` | Bearer JWT | `list:read` | Get single list |
-| `PATCH` | `/api/v1/lists/:listId` | Bearer JWT | `list:update` | Update list `name`, `position`, `isArchived` |
-| `DELETE` | `/api/v1/lists/:listId` | Bearer JWT | `list:delete` | Delete list, compact positions, cascade cards |
-| `GET` | `/api/v1/boards/:boardId/cards` | Bearer JWT | `card:read` | List/filter board cards (`listId`, `assigneeId`, `labelId`, `search`, `includeArchived`) |
-| `GET` | `/api/v1/lists/:listId/cards` | Bearer JWT | `list:read` | List ordered cards inside a list |
-| `POST` | `/api/v1/lists/:listId/cards` | Bearer JWT | `card:create` | Create card on list (validates org assignees & board labels) |
-| `GET` | `/api/v1/cards/:cardId` | Bearer JWT | `card:read` | Get `CardDetailDto` (assignees, labels, `commentCount`) |
-| `PATCH` | `/api/v1/cards/:cardId` | Bearer JWT | `card:update` (+ `card:assign`) | Update card fields/assignees/labels/archive |
-| `PATCH` | `/api/v1/cards/:cardId/move` | Bearer JWT | `card:move` | Move card within or across same-board lists (two-phase) |
-| `DELETE` | `/api/v1/cards/:cardId` | Bearer JWT | `card:delete` | Delete card, compact list positions, cascade comments |
-| `GET` | `/api/v1/cards/:cardId/comments` | Bearer JWT | `comment:read` | List card comments chronologically with author summary |
-| `POST` | `/api/v1/cards/:cardId/comments` | Bearer JWT | `comment:create` | Create comment on card |
-| `PATCH` | `/api/v1/comments/:commentId` | Bearer JWT | `comment:update` (author) | Edit comment content and set `editedAt` |
-| `DELETE` | `/api/v1/comments/:commentId` | Bearer JWT | `comment:delete` (author/admin) | Delete comment |
-| `GET` | `/api/v1/boards/:boardId/labels` | Bearer JWT | `board:read` | List board labels |
-| `POST` | `/api/v1/boards/:boardId/labels` | Bearer JWT | `card:create` | Create unique board label (`#RRGGBB`) |
-| `PATCH` | `/api/v1/labels/:labelId` | Bearer JWT | Service `authorizeBoard(CARD_UPDATE)` | Update label name/colour |
-| `DELETE` | `/api/v1/labels/:labelId` | Bearer JWT | Service `authorizeBoard(CARD_DELETE)` | Delete label and `$pull` from cards |
-| `POST` | `/api/v1/cards/:cardId/labels/:labelId` | Bearer JWT | `card:update` | Attach same-board label to card |
-| `DELETE` | `/api/v1/cards/:cardId/labels/:labelId` | Bearer JWT | `card:update` | Detach label from card |
-| `GET` | `/api/v1/organizations/:organizationId/activity` | Bearer JWT | `organization:read` | List org activity (filtered to caller's accessible boards) |
-| `GET` | `/api/v1/boards/:boardId/activity` | Bearer JWT | `board:read` | List board activity feed |
-| `GET` | `/api/v1/cards/:cardId/activity` | Bearer JWT | `card:read` | List card activity feed |
-| `GET` | `/api/v1/notifications` | Bearer JWT | `recipientId === actor.id` | List user notifications (`?unreadOnly`) |
-| `GET` | `/api/v1/notifications/unread-count` | Bearer JWT | `recipientId === actor.id` | Get unread notification counter |
-| `PATCH` | `/api/v1/notifications/read-all` | Bearer JWT | `recipientId === actor.id` | Mark all unread notifications read |
-| `PATCH` | `/api/v1/notifications/:notificationId/read` | Bearer JWT | `recipientId === actor.id` | Mark owned notification read |
-| `DELETE` | `/api/v1/notifications/:notificationId` | Bearer JWT | `recipientId === actor.id` | Delete owned notification |
+| Method   | Path                                                      | Auth              | Permission / Guard                    | Purpose                                                                                  |
+| -------- | --------------------------------------------------------- | ----------------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `GET`    | `/health`, `/api/v1/health`                               | Public            | None                                  | Liveness probe (`status: 'ok'`, `uptime`)                                                |
+| `GET`    | `/health/ready`, `/api/v1/health/ready`                   | Public            | None                                  | Readiness probe (pings MongoDB; returns `503` if unavailable)                            |
+| `GET`    | `/metrics`, `/api/v1/metrics`                             | Internal / Bearer | `METRICS_TOKEN` on `/api/v1/metrics`  | Prometheus metrics exposition                                                            |
+| `POST`   | `/api/v1/telemetry/errors`                                | Public            | `16 KB` cap, `30/min` rate limit      | Sanitized client runtime crash ingestion                                                 |
+| `POST`   | `/api/v1/auth/register`                                   | Public            | `authRateLimiter` (`20/15m`)          | Register user + issue access JWT & refresh cookie                                        |
+| `POST`   | `/api/v1/auth/login`                                      | Public            | `authRateLimiter`                     | Authenticate user + issue access JWT & refresh cookie                                    |
+| `POST`   | `/api/v1/auth/refresh`                                    | Cookie / Body     | `authRateLimiter`                     | Rotate refresh token + issue new access JWT                                              |
+| `POST`   | `/api/v1/auth/logout`                                     | Cookie / Body     | `authRateLimiter`                     | Revoke token family + clear refresh cookie                                               |
+| `GET`    | `/api/v1/auth/me`                                         | Bearer JWT        | `authenticate`                        | Return authenticated user profile                                                        |
+| `GET`    | `/api/v1/organizations`                                   | Bearer JWT        | `requireAuthenticatedUser`            | List paginated user organisations (`?search`)                                            |
+| `POST`   | `/api/v1/organizations`                                   | Bearer JWT        | `requireAuthenticatedUser`            | Create organisation + `owner` membership                                                 |
+| `GET`    | `/api/v1/organizations/:organizationId`                   | Bearer JWT        | `organization:read`                   | Fetch organisation summary                                                               |
+| `PATCH`  | `/api/v1/organizations/:organizationId`                   | Bearer JWT        | `organization:update`                 | Update organisation `name`, `slug`, `description`                                        |
+| `DELETE` | `/api/v1/organizations/:organizationId`                   | Bearer JWT        | `organization:delete`                 | Cascade delete organisation and all child entities                                       |
+| `GET`    | `/api/v1/organizations/:organizationId/members`           | Bearer JWT        | `member:read`                         | List paginated organisation members                                                      |
+| `POST`   | `/api/v1/organizations/:organizationId/members`           | Bearer JWT        | `member:add`                          | Add registered user (`email` or `userId`) with role                                      |
+| `GET`    | `/api/v1/organizations/:organizationId/members/:memberId` | Bearer JWT        | `member:read`                         | Get organisation member detail                                                           |
+| `PATCH`  | `/api/v1/organizations/:organizationId/members/:memberId` | Bearer JWT        | `member:update_role`                  | Update member role (hierarchy & anti-self-mod enforced)                                  |
+| `DELETE` | `/api/v1/organizations/:organizationId/members/:memberId` | Bearer JWT        | `member:remove`                       | Remove member, cleanup boards/cards, evict sockets                                       |
+| `GET`    | `/api/v1/boards`                                          | Bearer JWT        | `requireAuthenticatedUser`            | List accessible boards (`?organizationId`, `includeArchived`, `search`)                  |
+| `POST`   | `/api/v1/boards`                                          | Bearer JWT        | `board:create`                        | Create board + creator `admin` membership                                                |
+| `GET`    | `/api/v1/boards/:boardId`                                 | Bearer JWT        | `board:read`                          | Get board details with caller role                                                       |
+| `PATCH`  | `/api/v1/boards/:boardId`                                 | Bearer JWT        | `board:update`                        | Update `name`, `description`, `isArchived`                                               |
+| `DELETE` | `/api/v1/boards/:boardId`                                 | Bearer JWT        | `board:delete`                        | Cascade delete board, lists, cards, labels, comments                                     |
+| `GET`    | `/api/v1/boards/:boardId/members`                         | Bearer JWT        | `board:read`                          | List paginated board members                                                             |
+| `POST`   | `/api/v1/boards/:boardId/members`                         | Bearer JWT        | `board:manage_members`                | Add active org member to board                                                           |
+| `GET`    | `/api/v1/boards/:boardId/members/:memberId`               | Bearer JWT        | `board:read`                          | Get board member detail                                                                  |
+| `PATCH`  | `/api/v1/boards/:boardId/members/:memberId`               | Bearer JWT        | `board:manage_members`                | Update board member role                                                                 |
+| `DELETE` | `/api/v1/boards/:boardId/members/:memberId`               | Bearer JWT        | `board:manage_members`                | Remove board member, unassign cards, evict socket                                        |
+| `GET`    | `/api/v1/boards/:boardId/lists`                           | Bearer JWT        | `list:read`                           | List board columns ordered by `position`                                                 |
+| `POST`   | `/api/v1/boards/:boardId/lists`                           | Bearer JWT        | `list:create`                         | Create list on board                                                                     |
+| `PATCH`  | `/api/v1/boards/:boardId/lists/reorder`                   | Bearer JWT        | `list:update`                         | Reorder active lists atomically (two-phase)                                              |
+| `GET`    | `/api/v1/lists/:listId`                                   | Bearer JWT        | `list:read`                           | Get single list                                                                          |
+| `PATCH`  | `/api/v1/lists/:listId`                                   | Bearer JWT        | `list:update`                         | Update list `name`, `position`, `isArchived`                                             |
+| `DELETE` | `/api/v1/lists/:listId`                                   | Bearer JWT        | `list:delete`                         | Delete list, compact positions, cascade cards                                            |
+| `GET`    | `/api/v1/boards/:boardId/cards`                           | Bearer JWT        | `card:read`                           | List/filter board cards (`listId`, `assigneeId`, `labelId`, `search`, `includeArchived`) |
+| `GET`    | `/api/v1/lists/:listId/cards`                             | Bearer JWT        | `list:read`                           | List ordered cards inside a list                                                         |
+| `POST`   | `/api/v1/lists/:listId/cards`                             | Bearer JWT        | `card:create`                         | Create card on list (validates org assignees & board labels)                             |
+| `GET`    | `/api/v1/cards/:cardId`                                   | Bearer JWT        | `card:read`                           | Get `CardDetailDto` (assignees, labels, `commentCount`)                                  |
+| `PATCH`  | `/api/v1/cards/:cardId`                                   | Bearer JWT        | `card:update` (+ `card:assign`)       | Update card fields/assignees/labels/archive                                              |
+| `PATCH`  | `/api/v1/cards/:cardId/move`                              | Bearer JWT        | `card:move`                           | Move card within or across same-board lists (two-phase)                                  |
+| `DELETE` | `/api/v1/cards/:cardId`                                   | Bearer JWT        | `card:delete`                         | Delete card, compact list positions, cascade comments                                    |
+| `GET`    | `/api/v1/cards/:cardId/comments`                          | Bearer JWT        | `comment:read`                        | List card comments chronologically with author summary                                   |
+| `POST`   | `/api/v1/cards/:cardId/comments`                          | Bearer JWT        | `comment:create`                      | Create comment on card                                                                   |
+| `PATCH`  | `/api/v1/comments/:commentId`                             | Bearer JWT        | `comment:update` (author)             | Edit comment content and set `editedAt`                                                  |
+| `DELETE` | `/api/v1/comments/:commentId`                             | Bearer JWT        | `comment:delete` (author/admin)       | Delete comment                                                                           |
+| `GET`    | `/api/v1/boards/:boardId/labels`                          | Bearer JWT        | `board:read`                          | List board labels                                                                        |
+| `POST`   | `/api/v1/boards/:boardId/labels`                          | Bearer JWT        | `card:create`                         | Create unique board label (`#RRGGBB`)                                                    |
+| `PATCH`  | `/api/v1/labels/:labelId`                                 | Bearer JWT        | Service `authorizeBoard(CARD_UPDATE)` | Update label name/colour                                                                 |
+| `DELETE` | `/api/v1/labels/:labelId`                                 | Bearer JWT        | Service `authorizeBoard(CARD_DELETE)` | Delete label and `$pull` from cards                                                      |
+| `POST`   | `/api/v1/cards/:cardId/labels/:labelId`                   | Bearer JWT        | `card:update`                         | Attach same-board label to card                                                          |
+| `DELETE` | `/api/v1/cards/:cardId/labels/:labelId`                   | Bearer JWT        | `card:update`                         | Detach label from card                                                                   |
+| `GET`    | `/api/v1/organizations/:organizationId/activity`          | Bearer JWT        | `organization:read`                   | List org activity (filtered to caller's accessible boards)                               |
+| `GET`    | `/api/v1/boards/:boardId/activity`                        | Bearer JWT        | `board:read`                          | List board activity feed                                                                 |
+| `GET`    | `/api/v1/cards/:cardId/activity`                          | Bearer JWT        | `card:read`                           | List card activity feed                                                                  |
+| `GET`    | `/api/v1/notifications`                                   | Bearer JWT        | `recipientId === actor.id`            | List user notifications (`?unreadOnly`)                                                  |
+| `GET`    | `/api/v1/notifications/unread-count`                      | Bearer JWT        | `recipientId === actor.id`            | Get unread notification counter                                                          |
+| `PATCH`  | `/api/v1/notifications/read-all`                          | Bearer JWT        | `recipientId === actor.id`            | Mark all unread notifications read                                                       |
+| `PATCH`  | `/api/v1/notifications/:notificationId/read`              | Bearer JWT        | `recipientId === actor.id`            | Mark owned notification read                                                             |
+| `DELETE` | `/api/v1/notifications/:notificationId`                   | Bearer JWT        | `recipientId === actor.id`            | Delete owned notification                                                                |
 
 ## APPENDIX III: SOCKET.IO REAL-TIME EVENT REFERENCE
 
@@ -897,12 +912,12 @@ Defined in `packages/types/src/socket.ts` and implemented in `apps/api/src/realt
 
 - **Client-to-Server Events (5):** `board:join`, `board:leave`, `organization:join`, `organization:leave`, `presence:update`.
 - **Server-to-Client Events (28):**
-  - *Board & Membership:* `board:updated`, `board:deleted`, `board:member_added`, `board:member_updated`, `board:member_removed`.
-  - *Organisation Eviction:* `organization:member_removed`, `organization:deleted`.
-  - *Lists:* `list:created`, `list:updated`, `list:reordered`, `list:deleted`.
-  - *Cards:* `card:created`, `card:updated`, `card:moved`, `card:deleted`, `card:label_added`, `card:label_removed`.
-  - *Comments & Labels:* `comment:created`, `comment:updated`, `comment:deleted`, `label:created`, `label:updated`, `label:deleted`.
-  - *Presence, Activity, Notifications & Errors:* `presence:state`, `presence:joined`, `presence:left`, `activity:created`, `notification:created`, `socket:error`.
+  - _Board & Membership:_ `board:updated`, `board:deleted`, `board:member_added`, `board:member_updated`, `board:member_removed`.
+  - _Organisation Eviction:_ `organization:member_removed`, `organization:deleted`.
+  - _Lists:_ `list:created`, `list:updated`, `list:reordered`, `list:deleted`.
+  - _Cards:_ `card:created`, `card:updated`, `card:moved`, `card:deleted`, `card:label_added`, `card:label_removed`.
+  - _Comments & Labels:_ `comment:created`, `comment:updated`, `comment:deleted`, `label:created`, `label:updated`, `label:deleted`.
+  - _Presence, Activity, Notifications & Errors:_ `presence:state`, `presence:joined`, `presence:left`, `activity:created`, `notification:created`, `socket:error`.
 
 ## APPENDIX IV: IMPLEMENTATION EVIDENCE MATRIX
 

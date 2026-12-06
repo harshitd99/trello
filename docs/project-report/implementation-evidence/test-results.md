@@ -6,13 +6,13 @@
 
 ## Commands Executed
 
-| Command | Scope | Result | Notes |
-|---|---|---|---|
-| `pnpm typecheck` | All 5 workspace packages/apps (`@trello/config`, `@trello/types`, `@trello/validation`, `@trello/api`, `@trello/web`) | **Passed** (exit 0) | Strict `tsc` build + `--noEmit` checks |
-| `pnpm lint` | All 5 workspace packages/apps | **Passed** (exit 0) | ESLint 9 + `typescript-eslint` |
-| `pnpm build` | All 5 workspace packages/apps | **Passed** (exit 0) | Includes `vite build` for `@trello/web` (2642 modules transformed) |
-| `pnpm format:check` | Entire repository | **Passed** (exit 0) | Prettier 3 formatting check |
-| `pnpm test` | Workspace Vitest runner (`pnpm -r test`) | **Passed** (exit 0; with Mongo-gated skips) | 50 test files passed, 8 skipped; 228 tests passed, 18 skipped |
+| Command             | Scope                                                                                                                 | Result                                      | Notes                                                              |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
+| `pnpm typecheck`    | All 5 workspace packages/apps (`@trello/config`, `@trello/types`, `@trello/validation`, `@trello/api`, `@trello/web`) | **Passed** (exit 0)                         | Strict `tsc` build + `--noEmit` checks                             |
+| `pnpm lint`         | All 5 workspace packages/apps                                                                                         | **Passed** (exit 0)                         | ESLint 9 + `typescript-eslint`                                     |
+| `pnpm build`        | All 5 workspace packages/apps                                                                                         | **Passed** (exit 0)                         | Includes `vite build` for `@trello/web` (2642 modules transformed) |
+| `pnpm format:check` | Entire repository                                                                                                     | **Passed** (exit 0)                         | Prettier 3 formatting check                                        |
+| `pnpm test`         | Workspace Vitest runner (`pnpm -r test`)                                                                              | **Passed** (exit 0; with Mongo-gated skips) | 50 test files passed, 8 skipped; 228 tests passed, 18 skipped      |
 
 ## Detailed `pnpm test` Breakdown
 
